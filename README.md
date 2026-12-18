@@ -1,0 +1,146 @@
+# CrewCard — 3-Tier Optimistic Spend Governance
+
+![CrewCard cover](docs/img/cover.png)
+
+**B2B contractor payouts that don't wait on Finance — and can't drain the treasury.**
+
+CrewCard is a Stellar Protocol 30 Soroban treasury contract for companies, DAOs and field teams that pay **wallet-native contractors, agencies and local cash-out anchors**. An ops or field lead signs a payout with a delegated key or a **P-256 (secp256r1) passkey**, and attaches a SHA-256 invoice commitment. The contract then routes the payout into one of three tiers:
+
+- **Tier 1 · Instant** — small routine payouts settle immediately. Nobody has to wake Finance.
+- **Tier 2 · Optimistic Veto Window** — larger payouts are escrowed on-chain for a short countdown. If Finance stays silent, anyone can claim the payout for the contractor. If something looks wrong, Finance taps **Veto** once and the payout is cancelled **before a single stroop leaves the treasury**.
+- **Tier 3 · Hard Block** — unapproved payees, amounts above the hard cap, exhausted period budgets, and frozen or revoked policies are rejected atomically on-chain.
+
+> **Stellar Testnet only.** This is an unaudited hackathon prototype. It makes no mainnet claims.
+
+---
+
+## The problem, and what the evidence says
+
+Crypto-native teams that pay contractors from a shared treasury face a trade-off:
+
+1. **Multisig on every payout is slow.** Routine invoices sit until enough signers across time zones come online.
+2. **A hot wallet for routine payouts is fast but dangerous.** One leaked key can drain it.
+3. **Plain spending-limit vaults cap the damage, but every allowed payment is final.** Once a compromised or mistaken delegate pays within its limit, the money is gone.
+
+### Evidence summary (dated, independent sources)
+
+| Finding | Status | Source |
+|---|---|---|
+| Wallet and private-key compromises caused **$981.8M of losses across 142 incidents** in 2026, the #2 loss category. | Verified | [CertiK Hack3D: 2026 Report](https://www.certik.com/certik-report/hack3d/certik-hack3d-2026-report) (15 Dec 2026) |
+| Crypto theft reached a record **$10B in 2026**, with 350+ incidents targeting crypto services. | Verified | [Chainalysis 2027 Crypto Crime Report](https://www.chainalysis.com/blog/2027-crypto-crime-report-stolen-funds/) (17 Dec 2026) |
+| DAOs separate treasury multisigs from program-level operational spending to keep execution moving. Signer delays stall routine payments. | Verified (policy) / Inferred (frequency) | [Scroll DAO Multisig Management Policy RFC](https://forum.scroll.io/t/rfc-scroll-dao-multisig-management-policy/1396) (4 Feb 2026) |
+| B2B stablecoin payments reached **$36B+ annualized (about $6.4B/month)**, led by cross-border contractor and supplier settlement. | Verified | Artemis, *Stablecoin Payments from the Ground Up* (Aug 2025); McKinsey, *Stablecoins in Payments* |
+| Direct stablecoin acceptance at top-50 merchants is only **4% US / 8% EU / 12% LatAm**, and crypto card spend (about $1.3B/month, 96% on Visa) already covers SaaS and retail purchases. | Verified — **why CrewCard targets wallet-to-wallet B2B payouts, not card swipes** | [Flagship Advisory Partners](https://insights.flagshipadvisorypartners.com/6-and-counting-the-state-of-stablecoin-merchant-acceptance) (20 Apr 2026); [Sumcap, State of Crypto Cards](https://www.sumcap.xyz/blog/state-of-crypto-cards) (19 Oct 2026) |
+
+**Honest framing:** the underlying pains (key compromise, signer fatigue, large B2B wallet-to-wallet flows) are verified. Demand for this exact 3-tier veto mechanism is **inferred**, not measured.
+
+### How it differs from a plain spending-limit vault
+
+Spending limits, allow-lists and freeze switches are common. CrewCard's difference is the **time dimension**: payouts between the instant cap and the hard cap are not final when they are requested. They sit in an on-chain escrow with a Finance veto window. That gives Finance a last chance to stop a bad payout without making signers approve every routine payment, and without leaving a hot wallet exposed. Every request, veto and claim is bound to an invoice hash and appended to a SHA-256 journal chain.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  FIN[Finance admin] -- "issue / update / freeze / revoke policy" --> CC[(CrewCard Soroban contract<br/>holds treasury SAC balance)]
+  FIN -- "deposit / withdraw unreserved funds" --> CC
+  OPS[Ops or field lead] -- "request_payout (delegate key)" --> CC
+  OPS -- "request_payout_passkey (secp256r1)" --> CC
+  CC -- "Tier 1: amount ≤ instant_cap" --> PAY1[Payee paid immediately]
+  CC -- "Tier 2: instant_cap < amount ≤ veto_cap" --> ESC[PendingDisbursement<br/>reserved until unlock_ledger]
+  CC -- "Tier 3: > veto_cap, unapproved payee,<br/>period cap, frozen…" --> REJ[Atomic rejection<br/>typed contract error]
+  FIN -- "veto_payout before unlock" --> ESC
+  ESC -- "claim_payout after unlock (permissionless)" --> PAY2[Payee paid]
+  CC --> J[(SHA-256 disbursement journal<br/>journal_head / journal_seq)]
+```
+
+### 3-Tier policy table
+
+| Tier | Condition | What happens on-chain | Who can act next |
+|---|---|---|---|
+| **Tier 1 · Instant** | `amount ≤ instant_cap` | SAC transfer from treasury to payee; `period_spent`, `total_spent` updated; journal appended; `instant_paid` event | — |
+| **Tier 2 · Optimistic Veto Window** | `instant_cap < amount ≤ veto_cap` | Amount reserved in a `PendingDisbursement` (`unlock_ledger = now + veto_window_ledgers`); `reserved_total` and `period_spent` increase; `pending_queued` event | **Finance:** `veto_payout` while `ledger < unlock_ledger`. **Anyone:** `claim_payout` once `ledger ≥ unlock_ledger` |
+| **Tier 3 · Hard Block** | `amount > veto_cap`, payee not approved, period cap exceeded, frozen, revoked, expired, `amount ≤ 0`, or available balance (held − reserved) too low | Rejected atomically with `ExceedsVetoCap` (#11), `PayeeNotApproved` (#10), `ExceedsPeriodCap` (#12), `PolicyFrozen` (#5), `PolicyRevoked` (#6), `PolicyExpired` (#7), `InvalidAmount` (#8), `InsufficientTreasury` (#13) | — |
+
+Passkey payouts verify a real `secp256r1` signature over a domain-separated payload that binds the contract, policy, payee, amount, invoice hash, note and a replay-proof nonce. Both direct P-256 signatures and full WebAuthn assertions (challenge = base64url of the payload hash, user-present flag required) are accepted.
+
+---
+
+## Live Stellar Testnet proof
+
+| Artifact | Value |
+|---|---|
+| Contract ID | [`CAJCJCLPVYYXS4VC34OEBPUXVTNCT773VRLSXOKNZF5LLC2WSXZFCZ4Q`](https://lab.stellar.org/r/testnet/contract/CAJCJCLPVYYXS4VC34OEBPUXVTNCT773VRLSXOKNZF5LLC2WSXZFCZ4Q) |
+| WASM SHA-256 | `a26d3760442ab82e6d7a4e7fb0f44e026643f45fcd2572626b925e8cd08a3964` (30,027 bytes) |
+| Native XLM SAC | `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` |
+
+| # | Action | Result | Transaction |
+|---|---|---|---|
+| 1 | Upload WASM | `a26d3760…8a3964` | [50b2dbe4…911190](https://stellar.expert/explorer/testnet/tx/50b2dbe4ae5ba113ad042cd00ca5f8e852338a96e199c8299a8e9204a2911190) |
+| 2 | Deploy contract | `CAJCJC…ZFCZ4Q` | [42b550cc…ae5dbc](https://stellar.expert/explorer/testnet/tx/42b550cc5fc8d389ea37e4da1de49930a1a3ebb4683a9533d1d3abde46ae5dbc) |
+| 3 | `init` | Finance admin + native XLM SAC | [82fd35b7…812902](https://stellar.expert/explorer/testnet/tx/82fd35b71a10dcd2989c5c22f64f1be8c432528423610a3ba3de56acff812902) |
+| 4 | `deposit_treasury` | 500 XLM funded | [aef788bb…cdf647](https://stellar.expert/explorer/testnet/tx/aef788bb241f435194f4bc3478df88114ba6214a1ad69b2d5fcd674fbccdf647) |
+| 5 | `issue_policy` `ops_b2b` | Instant 50 / Veto 200 / Period 500 XLM, 6-ledger window | [12a6a575…fd01fb](https://stellar.expert/explorer/testnet/tx/12a6a575b22a5d71e5135a39a52f5337cab800f9e80a5c072db9646718fd01fb) |
+| 6 | `issue_policy` `field_ops` | Instant 25 / Veto 150 / Period 400 XLM, 6-ledger window | [9d8ce4b6…df935c](https://stellar.expert/explorer/testnet/tx/9d8ce4b6a1d73aaa0b811a7d3163cc298c22d35475b6ce83c8a99e9604df935c) |
+| 7 | **Tier 1** instant payout | 40 XLM to contractor, settled immediately | [244217e0…8ad119](https://stellar.expert/explorer/testnet/tx/244217e0ff20fc99c925e6fff068e91ca7ed09559a9b98d592dfd88c8d8ad119) |
+| 8 | **Tier 2** queue #1 | 120 XLM escrowed, unlock ledger 6,310,317 | [9b3a26c1…9b9266](https://stellar.expert/explorer/testnet/tx/9b3a26c1a6067e2eb7839e35faa8346d799587553bdc4159fe1724598c9b9266) |
+| 9 | **Tier 2** queue #2 | 90 XLM escrowed, unlock ledger 6,310,318 | [1d11754c…81e474](https://stellar.expert/explorer/testnet/tx/1d11754c96b20717746065b754449d9f848134cc8a5e5ceb2fbb2e5f9581e474) |
+| 10 | **Tier 2** Finance veto #2 | Cancelled at ledger 6,310,313; 0 stroops left the treasury | [c040335d…f26e84](https://stellar.expert/explorer/testnet/tx/c040335d74e289885bfb053a8414225d312d7937cacf2427a242f52c87f26e84) |
+| 11 | **Tier 2** optimistic claim #1 | Contractor claimed 120 XLM at ledger 6,310,322 | [70580c28…a0b727](https://stellar.expert/explorer/testnet/tx/70580c283d8c041f8303b47370cbfeb018ffff54f34a8e952df8751c42a0b727) |
+
+**Tier 3 hard-block simulations (read-only, against the live contract):**
+- Unapproved payee, 10 XLM → `HostError: Error(Contract, #10)` (`PayeeNotApproved`)
+- 250 XLM > 200 XLM veto cap → `HostError: Error(Contract, #11)` (`ExceedsVetoCap`)
+
+**Final on-chain state:** 340 XLM held, 0 reserved, 160 XLM disbursed, journal sequence 5, head `0dddcaf696c0cb204c16d663cdf242b9fc2bca90b5bf51d9d20dd8ecc936a4f0`. Full details are in [`docs/TESTNET_EVIDENCE.md`](docs/TESTNET_EVIDENCE.md).
+
+**Honesty note on passkeys:** the live Testnet transactions above were signed with **delegated Ed25519 keys**. The `secp256r1` passkey path is implemented in the contract and covered by the Rust tests (valid signature, tampered signature, replayed nonce, full WebAuthn assertion), but it has not yet been exercised in a live Testnet transaction.
+
+---
+
+## Build and test
+
+Requirements: Rust pinned by `rust-toolchain.toml` (1.100.1, `wasm32v1-none`), Stellar CLI 30.x, Node 24.
+
+```bash
+# Contract
+export CARGO_TARGET_DIR=/var/tmp/crewcard-target
+cargo fmt --all -- --check
+cargo test --locked                 # 16 tests
+stellar contract build              # reproducible crewcard.wasm
+sha256sum target/wasm32v1-none/release/crewcard.wasm
+
+# Web app (interactive sandbox + live Testnet proof panel)
+cd web
+npm ci
+npm test                            # 4 engine tests
+npm run build                       # outputs web/dist (base './')
+
+# Secret scan
+bash scripts/secret-scan.sh
+```
+
+To preview the web app locally: `cd web && npm run build && npx vite preview`.
+
+---
+
+## Screenshots
+
+| Desktop hero | Interactive sandbox |
+|---|---|
+| ![Hero and 3-tier rail](docs/screenshots/desktop-hero.png) | ![Sandbox](docs/screenshots/desktop-sandbox.png) |
+
+| Live Testnet proof | Mobile 390 px |
+|---|---|
+| ![Testnet proof](docs/screenshots/desktop-testnet.png) | ![Mobile](docs/screenshots/mobile-390.png) |
+
+---
+
+## Disclosures
+
+- **Testnet only.** CrewCard runs on Stellar Testnet with throwaway Friendbot-funded identities. It is unaudited and not intended for real funds.
+- **Sandbox vs. chain.** The interactive browser sandbox is a deterministic TypeScript mirror of the contract rules, for instant exploration. The Testnet proof panel shows the real deployed contract and links every transaction to Stellar Expert. The panel reads the latest ledger live from Testnet RPC and falls back to the recorded snapshot if RPC is unreachable.
+- **AI assistance.** This project was designed, built, tested and documented with the help of an AI coding assistant (Grok Bot), directed and reviewed by Logan Gillard.
+- **License:** Apache-2.0.
