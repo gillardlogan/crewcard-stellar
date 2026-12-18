@@ -1,0 +1,17 @@
+[package]
+name = "crewcard"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "CrewCard: company spending cards on Stellar Soroban smart accounts with passkey & delegated signer policies"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+p256 = { version = "0.13", features = ["ecdsa"] }
+sha2 = "0.10"
