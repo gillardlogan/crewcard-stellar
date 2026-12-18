@@ -1,0 +1,10 @@
+target/
+/var/tmp/
+.env
+.env.*
+node_modules/
+dist/
+*.key
+*.pem
+*.secret
+.DS_Store
