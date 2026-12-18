@@ -2,6 +2,14 @@
 
 ![CrewCard cover](docs/img/cover.png)
 
+### 75-Second Narrated Demo
+
+![CrewCard demo preview](docs/crewcard-demo.gif)
+
+- **Full narrated video (`1280×720`, 75s):** [`docs/crewcard-demo.mp4`](docs/crewcard-demo.mp4)
+- **Timestamped transcript:** [`docs/VIDEO_TRANSCRIPT.md`](docs/VIDEO_TRANSCRIPT.md)
+- **Public repo & GitHub Pages demo:** `[PENDING — awaiting Logan's approval to publish]`
+
 **B2B contractor payouts that don't wait on Finance — and can't drain the treasury.**
 
 CrewCard is a Stellar Protocol 30 Soroban treasury contract for companies, DAOs and field teams that pay **wallet-native contractors, agencies and local cash-out anchors**. An ops or field lead signs a payout with a delegated key or a **P-256 (secp256r1) passkey**, and attaches a SHA-256 invoice commitment. The contract then routes the payout into one of three tiers:
