@@ -28,7 +28,7 @@ Every request, veto and claim is appended to a SHA-256 disbursement journal chai
 - **Anchor a receipt:** drop a file or pick *Concrete Delivery #PO-4418*; its browser-computed SHA-256 becomes the on-chain `invoice_hash` (sample hash `73104e64…5eed72ff`, seen in Tier 1 tx [`5bfc108d…3c192f`](https://stellar.expert/explorer/testnet/tx/5bfc108da3b1f61e3f9012ac76ef689fee9af0db8f1b0d229e50a452539c192f)).
 - **Try to Break CrewCard:** five attacks against the live session contract, all refused with 0 XLM leaving the treasury: forged P-256 signature (`secp256r1_verify` host trap), replayed nonce (`#17 InvalidNonce`), unapproved payee (`#10`), over veto cap (`#11`), frozen policy (`#5`, with on-chain freeze [`c6739de8…05647a`](https://stellar.expert/explorer/testnet/tx/c6739de8ab5565b82a2786f025b364f78c02714e67f9e26469d85ea9b205647a) and unfreeze [`fef37dc6…ab558e`](https://stellar.expert/explorer/testnet/tx/fef37dc647cc00e07d5f676b53252e7d42075793640189db99a83d9c11ab558e)). The attack refusals are evaluated by live Soroban RPC simulation and are labelled that way in the UI.
 - **Verify the audit chain:** the browser recomputes the SHA-256 journal chain from contract events and matched Soroban's `journal_head` byte-for-byte (`531c8ab7…7df0d554`, journal #5).
-- **Export the Finance audit pack:** `crewcard-reconciliation.csv` for Xero / QuickBooks and `crewcard-audit-pack.json`.
+- **Export the Finance audit pack:** `crewcard-reconciliation.csv` (reconciliation CSV) and `crewcard-audit-pack.json`.
 
 ## How CrewCard differs
 | | Multisig on every payout | AI-agent spend guards | CrewCard |
@@ -57,7 +57,7 @@ Every request, veto and claim is appended to a SHA-256 disbursement journal chai
 ## Links
 - **GitHub repo:** `[PENDING — awaiting Logan's approval to publish]`
 - **Live demo:** `[PENDING — awaiting Logan's approval to publish / enable GitHub Pages]`
-- **Demo video:** `docs/crewcard-demo.mp4` (`83.63s`, `1280×720`, `5,836,214 bytes` / `5.84 MB`, narrated, re-cut for Win-Upgrade Pass 2 to show receipt SHA-256 anchoring, the 5-attack judge challenge and the journal hash-chain verifier — preview GIF `docs/crewcard-demo.gif` (`640×360`, `4 fps`, `2,242,991 bytes` / `2.24 MB`), timestamped transcript `docs/VIDEO_TRANSCRIPT.md`; public URL pending Logan's publish approval)
+- **Demo video:** `docs/crewcard-demo.mp4` (`83.60s`, `1280×720`, `5,186,394 bytes` / `5.19 MB`, narrated, re-cut for Win-Upgrade Pass 3 to show receipt SHA-256 anchoring, the 5-attack judge challenge and the journal hash-chain verifier — preview GIF `docs/crewcard-demo.gif` (`640×360`, `4 fps`, `2,195,459 bytes` / `2.20 MB`), timestamped transcript `docs/VIDEO_TRANSCRIPT.md`; public URL pending Logan's publish approval)
 - **Cover image:** `docs/img/cover.png` (1280×640)
 
 ## Disclosure

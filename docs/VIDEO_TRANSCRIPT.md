@@ -1,7 +1,7 @@
 # CrewCard — Demo Video Transcript
 
-- **Video:** [`docs/crewcard-demo.mp4`](./crewcard-demo.mp4) (`1280×720`, `30 fps`, H.264 + AAC `48 kHz` stereo, `83.63s`, `5,836,214 bytes` / `5.84 MB`, mastered to `−14.0 LUFS` / `−1.6 dBTP`)
-- **Preview GIF:** [`docs/crewcard-demo.gif`](./crewcard-demo.gif) (`640×360`, `4 fps`, `83.75s` looping preview of the demo video, `2,242,991 bytes` / `2.24 MB`)
+- **Video:** [`docs/crewcard-demo.mp4`](./crewcard-demo.mp4) (`1280×720`, `30 fps`, H.264 + AAC `48 kHz` stereo, `83.60s`, `5,186,394 bytes` / `5.19 MB`, mastered to `−14.1 LUFS` / `−1.7 dBTP`)
+- **Preview GIF:** [`docs/crewcard-demo.gif`](./crewcard-demo.gif) (`640×360`, `4 fps`, `83.50s` looping preview of the demo video, `2,195,459 bytes` / `2.20 MB`)
 - **Narration:** ElevenLabs (`George`, `eleven_multilingual_v2`, 8 scene-synced beats, 1,121 characters, natural tempo).
 - **Picture layout:** UI footage is captured at a `1280×644` browser viewport and composited above a solid opaque dark-slate caption bar (`y=644..719`). Burned-in captions are single-line and sit inside `y=674..694`, so they never cover the app or the closing-card text.
 - **AI Assistance Disclosure:** Voiceover narration was generated with ElevenLabs TTS; the music bed and UI sound effects were synthesized for this cut. All UI interactions are real browser captures of the CrewCard web app in **Live Stellar Testnet** mode, recorded for this cut against a fresh live session contract. Payouts are signed with a browser P-256 key and verified on-chain by Soroban's secp256r1 host function (no OS biometric WebAuthn prompt is shown or claimed). The five adversarial attacks are evaluated by live Soroban RPC simulation and are labelled that way in the UI; the frozen-card attack performs a real on-chain freeze and unfreeze.
@@ -15,8 +15,8 @@
 | 3 | `00:18.50 – 00:33.37` | **Tier 1 · Instant (40 XLM)** — browser P-256 key, `secp256r1` verification, anchored `invoice_hash`, Stellar Expert tx link | "Sign and submit: the 40 XLM payout settles instantly. A browser P-256 key is verified on-chain by Soroban's secp256r1 host function, and the receipt hash is committed as the invoice hash." |
 | 4 | `00:33.37 – 00:42.34` | **Tier 2 · Queue → 1-Tap Finance Veto (90 XLM)** | "A 90 XLM invoice waits in the on-chain veto window. Finance taps 1-Tap Veto, and zero XLM leaves the contract." |
 | 5 | `00:42.34 – 00:50.12` | **Tier 2 · Queue → Permissionless Auto-Claim (120 XLM)** | "A legitimate 120 XLM invoice waits out its window with no veto. Then anyone can claim it, and the payout settles." |
-| 6 | `00:50.12 – 01:06.54` | **Try to Break CrewCard** — Run All 5 Attacks live on Testnet | "Now the judge challenge: Try to Break CrewCard. Run all five attacks live on Testnet. A forged P-256 signature, a stale nonce, a rogue payee, an over-cap payout, and a frozen card. All five blocked. Zero XLM left the treasury." |
-| 7 | `01:06.54 – 01:18.67` | **Finance Audit Pack** — Verify On-Chain Audit Hash, Xero/QuickBooks CSV and Verifiable JSON Audit Pack | "Verify On-Chain Audit Hash recomputes the journal hash chain in the browser and matches Soroban. Then export a Xero or QuickBooks CSV or a verifiable JSON audit pack." |
+| 6 | `00:50.12 – 01:06.54` | **Try to Break CrewCard** — Run All 5 Attacks live on Testnet | "Now the judge challenge: Try to Break CrewCard. Five attacks, checked live on Testnet via Soroban RPC simulation. All five blocked. Zero XLM left the treasury." |
+| 7 | `01:06.54 – 01:18.67` | **Finance Audit Pack** — Verify On-Chain Audit Hash, reconciliation CSV and Verifiable JSON Audit Pack | "Verify On-Chain Audit Hash recomputes the journal hash chain in the browser and matches Soroban. Then export a reconciliation CSV or a verifiable JSON audit pack." |
 | 8 | `01:18.67 – 01:23.63` | **Closing card** | "CrewCard — fast for ops, safe for finance." |
 
 ## Key On-Screen Milestones Verified in Video

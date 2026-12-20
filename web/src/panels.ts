@@ -161,7 +161,7 @@ export function renderAuditPanel(v: PanelsView): string {
     '<section class="section" id="audit">',
     '  <div class="section-head"><div>',
     '    <h2>Finance Audit Pack</h2>',
-    '    <p>Independently verify the disbursement hash chain, then export a reconciliation CSV for Xero / QuickBooks and a verifiable JSON proof bundle.</p>',
+    '    <p>Independently verify the disbursement hash chain, then export a reconciliation CSV and a verifiable JSON proof bundle.</p>',
     '  </div><span class="pill ' + (v.live ? "pill-emerald" : "pill-amber") + '"><span class="dot"></span>' + modeTag(v.live) + '</span></div>',
     '  <div class="panel audit-panel">',
     '    <div class="audit-verify-head"><button type="button" class="btn btn-primary btn-sm" id="btn-verify-chain"' + (v.busy ? " disabled" : "") + '>Verify On-Chain Audit Hash</button>' + badge + '</div>',

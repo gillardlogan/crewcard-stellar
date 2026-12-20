@@ -109,7 +109,7 @@ test("flipSignatureByte changes exactly one byte", () => {
   assert.equal(sig[10], 7);
 });
 
-test("CSV export is Xero/QuickBooks friendly and escapes commas and quotes", () => {
+test("CSV export is reconciliation CSV friendly and escapes commas and quotes", () => {
   assert.equal(csvCell('a,b'), '"a,b"');
   assert.equal(csvCell('say "hi"'), '"say ""hi"""');
   const csv = buildReconciliationCsv([
