@@ -2,11 +2,11 @@
 
 ![CrewCard cover](docs/img/cover.png)
 
-### 75-Second Narrated Demo
+### 73-Second Narrated Demo
 
 ![CrewCard demo preview](docs/crewcard-demo.gif)
 
-- **Full narrated video (`1280×720`, 75s):** [`docs/crewcard-demo.mp4`](docs/crewcard-demo.mp4)
+- **Full narrated video (`1280×720`, 73s):** [`docs/crewcard-demo.mp4`](docs/crewcard-demo.mp4)
 - **Timestamped transcript:** [`docs/VIDEO_TRANSCRIPT.md`](docs/VIDEO_TRANSCRIPT.md)
 - **Public repo & GitHub Pages demo:** `[PENDING — awaiting Logan's approval to publish]`
 

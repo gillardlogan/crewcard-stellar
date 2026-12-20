@@ -43,7 +43,7 @@ Every request, veto and claim is appended to a SHA-256 disbursement journal chai
 ## Links
 - **GitHub repo:** `[PENDING — awaiting Logan's approval to publish]`
 - **Live demo:** `[PENDING — awaiting Logan's approval to publish / enable GitHub Pages]`
-- **Demo video:** `docs/crewcard-demo.mp4` (75s, `1280×720`, narrated — preview GIF `docs/crewcard-demo.gif`, timestamped transcript `docs/VIDEO_TRANSCRIPT.md`; public URL pending Logan's publish approval)
+- **Demo video:** `docs/crewcard-demo.mp4` (73s, `1280×720`, narrated — preview GIF `docs/crewcard-demo.gif`, timestamped transcript `docs/VIDEO_TRANSCRIPT.md`; public URL pending Logan's publish approval)
 - **Cover image:** `docs/img/cover.png` (1280×640)
 
 ## Disclosure
