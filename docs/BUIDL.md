@@ -36,9 +36,9 @@ Every request, veto and claim is appended to a SHA-256 disbursement journal chai
 - Tier 2 queued (120 XLM): https://stellar.expert/explorer/testnet/tx/9b3a26c1a6067e2eb7839e35faa8346d799587553bdc4159fe1724598c9b9266
 - Tier 2 optimistic claim (120 XLM): https://stellar.expert/explorer/testnet/tx/70580c283d8c041f8303b47370cbfeb018ffff54f34a8e952df8751c42a0b727
 - Tier 2 queued (90 XLM): https://stellar.expert/explorer/testnet/tx/1d11754c96b20717746065b754449d9f848134cc8a5e5ceb2fbb2e5f9581e474
-- Tier 2 Finance veto (90 XLM, 0 stroops left): https://stellar.expert/explorer/testnet/tx/c040335d74e289885bfb053a8414225d312d7937cacf2427a242f52c87f26e84
+- Tier 2 Finance veto (90 XLM, 0 XLM left): https://stellar.expert/explorer/testnet/tx/c040335d74e289885bfb053a8414225d312d7937cacf2427a242f52c87f26e84
 - Tier 3 refusals (simulation): `#10 PayeeNotApproved`, `#11 ExceedsVetoCap`
-- 16/16 Rust contract tests and 4/4 web engine tests pass.
+- 16/16 Rust contract tests and 12/12 web tests pass.
 
 ## Links
 - **GitHub repo:** `[PENDING — awaiting Logan's approval to publish]`

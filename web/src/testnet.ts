@@ -22,7 +22,7 @@ export const VERIFIED_TESTNET_SNAPSHOT = {
   reservedXlm: "0 XLM",
   availableXlm: "340 XLM",
   disbursedXlm: "160 XLM",
-  vetoedXlm: "90 XLM (0 stroops left treasury)",
+  vetoedXlm: "90 XLM (0 XLM left treasury)",
   journalSeq: 5,
   journalHead: "0dddcaf696c0cb204c16d663cdf242b9fc2bca90b5bf51d9d20dd8ecc936a4f0",
   tier3Simulations: [
@@ -105,7 +105,7 @@ export const VERIFIED_TESTNET_TXS: VerifiedTx[] = [
     step: 10,
     tierBadge: "Tier 2 · Veto",
     action: "veto_payout (#2 · 90 XLM)",
-    details: "Finance vetoed before unlock — 0 stroops left treasury (journal #4)",
+    details: "Finance vetoed before unlock — 0 XLM left treasury (journal #4)",
     hash: "c040335d74e289885bfb053a8414225d312d7937cacf2427a242f52c87f26e84",
   },
   {

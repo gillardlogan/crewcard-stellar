@@ -1,7 +1,7 @@
 # CrewCard — Demo Video Transcript
 
-- **Video:** [`docs/crewcard-demo.mp4`](./crewcard-demo.mp4) (`1280×720`, `30 fps`, H.264 + AAC `48 kHz` stereo, `73.03s`, `7.52 MB`, mastered to `−14.0 LUFS` / `−2.1 dBTP`)
-- **Preview GIF:** [`docs/crewcard-demo.gif`](./crewcard-demo.gif) (`640×360`, `6 fps`, `36.67s` looping highlight reel of the v2 video, `2.05 MB`)
+- **Video:** [`docs/crewcard-demo.mp4`](./crewcard-demo.mp4) (`1280×720`, `30 fps`, H.264 + AAC `48 kHz` stereo, `73.03s`, `7.91 MB`, mastered to `−14.0 LUFS` / `−2.1 dBTP`)
+- **Preview GIF:** [`docs/crewcard-demo.gif`](./crewcard-demo.gif) (`640×360`, `5 fps`, `73.00s` looping preview of the demo video, `2.09 MB`)
 - **Narration:** ElevenLabs (`George`, `eleven_multilingual_v2`, 7 scene-synced beats, natural tempo). `Lowell` was not available in the voice library, so the warm natural male voice `George` was used instead.
 - **Picture layout:** UI footage is captured at a `1280×644` browser viewport and composited above a dedicated `76px` caption bar (`y=644..719`), so burned-in captions never cover the app.
 - **AI Assistance Disclosure:** Voiceover narration was generated with ElevenLabs TTS; the music bed and UI sound effects were synthesized for this cut. All UI interactions are real browser captures of the CrewCard web app in **Live Stellar Testnet** mode. The on-screen session contract is `CDSK6ZFZD3FXZ56HZOYO6AWNJG63JQ6OLRJVFHSE5JMYMVV7KQRXRJLO`; the Live Stellar Testnet Proof panel also shows the canonical deployment `CAJCJCLPVYYXS4VC34OEBPUXVTNCT773VRLSXOKNZF5LLC2WSXZFCZ4Q`. Payouts are signed with a browser P-256 key and verified on-chain by Soroban's secp256r1 host function (no OS biometric WebAuthn prompt is shown or claimed).

@@ -15,7 +15,7 @@
 CrewCard is a Stellar Protocol 30 Soroban treasury contract for companies, DAOs and field teams that pay **wallet-native contractors, agencies and local cash-out anchors**. An ops or field lead signs a payout with a delegated key or a **P-256 (secp256r1) passkey**, and attaches a SHA-256 invoice commitment. The contract then routes the payout into one of three tiers:
 
 - **Tier 1 · Instant** — small routine payouts settle immediately. Nobody has to wake Finance.
-- **Tier 2 · Optimistic Veto Window** — larger payouts are escrowed on-chain for a short countdown. If Finance stays silent, anyone can claim the payout for the contractor. If something looks wrong, Finance taps **Veto** once and the payout is cancelled **before a single stroop leaves the treasury**.
+- **Tier 2 · Optimistic Veto Window** — larger payouts are escrowed on-chain for a short countdown. If Finance stays silent, anyone can claim the payout for the contractor. If something looks wrong, Finance taps **Veto** once and the payout is cancelled **before any XLM leaves the treasury**.
 - **Tier 3 · Hard Block** — unapproved payees, amounts above the hard cap, exhausted period budgets, and frozen or revoked policies are rejected atomically on-chain.
 
 > **Stellar Testnet only.** This is an unaudited hackathon prototype. It makes no mainnet claims.
@@ -45,6 +45,13 @@ Crypto-native teams that pay contractors from a shared treasury face a trade-off
 ### How it differs from a plain spending-limit vault
 
 Spending limits, allow-lists and freeze switches are common. CrewCard's difference is the **time dimension**: payouts between the instant cap and the hard cap are not final when they are requested. They sit in an on-chain escrow with a Finance veto window. That gives Finance a last chance to stop a bad payout without making signers approve every routine payment, and without leaving a hot wallet exposed. Every request, veto and claim is bound to an invoice hash and appended to a SHA-256 journal chain.
+
+| Approach | Routine payout waits for approvers? | Can a bad payout be stopped after it is requested? | Damage if a delegate key leaks |
+|---|---|---|---|
+| Multisig on every payout | Yes — waits for the signer threshold | Only before the threshold signs | Limited, unless enough signers are compromised |
+| Hot wallet held by ops | No | No | The whole balance |
+| Plain spending-limit vault (incl. many agent spend guards) | No, within the limit | No — an allowed payment is final when made | Capped by the limit, but already-paid funds are gone |
+| **CrewCard** | Tier 1: no. Tier 2: no approval needed, only silence during the window | **Tier 2: yes** — Finance can veto while funds are escrowed, before any XLM leaves | Capped by tier limits, and Tier 2 payouts stay vetoable during the window; Tier 3 refuses anything above the hard cap |
 
 ---
 
@@ -95,7 +102,7 @@ Passkey payouts verify a real `secp256r1` signature over a domain-separated payl
 | 7 | **Tier 1** instant payout | 40 XLM to contractor, settled immediately | [244217e0…8ad119](https://stellar.expert/explorer/testnet/tx/244217e0ff20fc99c925e6fff068e91ca7ed09559a9b98d592dfd88c8d8ad119) |
 | 8 | **Tier 2** queue #1 | 120 XLM escrowed, unlock ledger 6,310,317 | [9b3a26c1…9b9266](https://stellar.expert/explorer/testnet/tx/9b3a26c1a6067e2eb7839e35faa8346d799587553bdc4159fe1724598c9b9266) |
 | 9 | **Tier 2** queue #2 | 90 XLM escrowed, unlock ledger 6,310,318 | [1d11754c…81e474](https://stellar.expert/explorer/testnet/tx/1d11754c96b20717746065b754449d9f848134cc8a5e5ceb2fbb2e5f9581e474) |
-| 10 | **Tier 2** Finance veto #2 | Cancelled at ledger 6,310,313; 0 stroops left the treasury | [c040335d…f26e84](https://stellar.expert/explorer/testnet/tx/c040335d74e289885bfb053a8414225d312d7937cacf2427a242f52c87f26e84) |
+| 10 | **Tier 2** Finance veto #2 | Cancelled at ledger 6,310,313; 0 XLM left the treasury | [c040335d…f26e84](https://stellar.expert/explorer/testnet/tx/c040335d74e289885bfb053a8414225d312d7937cacf2427a242f52c87f26e84) |
 | 11 | **Tier 2** optimistic claim #1 | Contractor claimed 120 XLM at ledger 6,310,322 | [70580c28…a0b727](https://stellar.expert/explorer/testnet/tx/70580c283d8c041f8303b47370cbfeb018ffff54f34a8e952df8751c42a0b727) |
 
 **Tier 3 hard-block simulations (read-only, against the live contract):**
@@ -130,7 +137,7 @@ sha256sum target/wasm32v1-none/release/crewcard.wasm
 # Web app (Live Stellar Testnet workspace + Local Simulation + live Testnet proof panel)
 cd web
 npm ci
-npm test                            # 4 engine tests
+npm test                            # 12 web tests
 npm run build                       # outputs web/dist (base './')
 
 # Secret scan

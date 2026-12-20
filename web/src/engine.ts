@@ -516,7 +516,7 @@ export async function executeVetoPayout(
     item.payeeName,
     item.amount,
     item.invoiceHash,
-    `Finance vetoed #${item.disbursementId} — 0 stroops left treasury`,
+    `Finance vetoed #${item.disbursementId} — 0 XLM left treasury`,
     "Finance Admin"
   );
 

@@ -328,7 +328,7 @@ function render(): void {
               <span class="tier-range">instant_cap &lt; amount ≤ veto_cap</span>
             </div>
             <h3>Escrowed with 1-tap Finance Veto</h3>
-            <p>Larger invoices lock in a short on-chain countdown. If Finance stays silent, the contractor auto-claims; if suspicious, 1 tap cancels before 1 stroop leaves.</p>
+            <p>Larger invoices lock in a short on-chain countdown. If Finance stays silent, the contractor auto-claims; if suspicious, 1 tap cancels before any XLM leaves.</p>
           </article>
 
           <article class="tier-card">
@@ -714,7 +714,7 @@ function render(): void {
             <div class="kpi-card">
               <div class="kpi-label">Finance Veto Saved</div>
               <div class="kpi-value">90 XLM</div>
-              <div class="kpi-sub">0 stroops left treasury</div>
+              <div class="kpi-sub">0 XLM left treasury</div>
             </div>
             <div class="kpi-card">
               <div class="kpi-label">On-Chain Journal</div>
@@ -968,7 +968,7 @@ function bindEvents(): void {
         banner = {
           kind: "ok",
           title: `Finance Vetoed Disbursement #${item.disbursementId}`,
-          detail: `Released ${formatXlm(item.amount)} escrow back to available treasury. 0 stroops left the contract.`,
+          detail: `Released ${formatXlm(item.amount)} escrow back to available treasury. 0 XLM left the contract.`,
         };
       } catch (err) {
         banner = {
@@ -1269,7 +1269,7 @@ async function liveVeto(id: number): Promise<void> {
     banner = {
       kind: "ok",
       title: `Finance Vetoed Disbursement #${id} On-Chain`,
-      detail: `Real veto_payout transaction confirmed in ledger #${out.ledger.toLocaleString()}. ${formatXlm(bigOf(rv.amount))} escrow released back to available treasury — 0 stroops left the contract.`,
+      detail: `Real veto_payout transaction confirmed in ledger #${out.ledger.toLocaleString()}. ${formatXlm(bigOf(rv.amount))} escrow released back to available treasury — 0 XLM left the contract.`,
       txs: [...(reqTx ? [{ label: "Queue tx", hash: reqTx }] : []), { label: "Veto tx", hash: out.hash }],
     };
   } catch (err) {
