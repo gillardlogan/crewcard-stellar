@@ -2,11 +2,11 @@
 
 ![CrewCard cover](docs/img/cover.png)
 
-### 73-Second Narrated Demo
+### 83.63-Second Narrated Demo
 
 ![CrewCard demo preview](docs/crewcard-demo.gif)
 
-- **Full narrated video (`1280×720`, 73s):** [`docs/crewcard-demo.mp4`](docs/crewcard-demo.mp4)
+- **Full narrated video (`1280×720`, `83.63s`, `5.84 MB`):** [`docs/crewcard-demo.mp4`](docs/crewcard-demo.mp4) — live Stellar Testnet: receipt SHA-256 anchoring, Tier 1 instant, Tier 2 veto and auto-claim, the Try to Break CrewCard 5-attack challenge, and the journal hash-chain verifier with audit-pack export. Preview GIF: `640×360`, `2.24 MB`.
 - **Timestamped transcript:** [`docs/VIDEO_TRANSCRIPT.md`](docs/VIDEO_TRANSCRIPT.md)
 - **Public repo & GitHub Pages demo:** `[PENDING — awaiting Logan's approval to publish]`
 

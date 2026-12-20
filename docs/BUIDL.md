@@ -57,7 +57,7 @@ Every request, veto and claim is appended to a SHA-256 disbursement journal chai
 ## Links
 - **GitHub repo:** `[PENDING — awaiting Logan's approval to publish]`
 - **Live demo:** `[PENDING — awaiting Logan's approval to publish / enable GitHub Pages]`
-- **Demo video:** `docs/crewcard-demo.mp4` (73s, `1280×720`, narrated — preview GIF `docs/crewcard-demo.gif`, timestamped transcript `docs/VIDEO_TRANSCRIPT.md`; public URL pending Logan's publish approval)
+- **Demo video:** `docs/crewcard-demo.mp4` (`83.63s`, `1280×720`, `5,836,214 bytes` / `5.84 MB`, narrated, re-cut for Win-Upgrade Pass 2 to show receipt SHA-256 anchoring, the 5-attack judge challenge and the journal hash-chain verifier — preview GIF `docs/crewcard-demo.gif` (`640×360`, `4 fps`, `2,242,991 bytes` / `2.24 MB`), timestamped transcript `docs/VIDEO_TRANSCRIPT.md`; public URL pending Logan's publish approval)
 - **Cover image:** `docs/img/cover.png` (1280×640)
 
 ## Disclosure
