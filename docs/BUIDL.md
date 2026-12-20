@@ -48,5 +48,5 @@ Every request, veto and claim is appended to a SHA-256 disbursement journal chai
 
 ## Disclosure
 - **Testnet only:** unaudited hackathon prototype on Stellar Testnet. No mainnet claims.
-- **Passkeys:** the secp256r1 passkey path is implemented and covered by Rust tests. The live Testnet transactions were signed with delegated Ed25519 keys.
+- **Passkeys (verified live on-chain):** the web app's **Live Stellar Testnet** mode deploys a fresh CrewCard instance from the browser with a real browser P-256 (secp256r1) key on both policies and submits real `request_payout_passkey` transactions verified on-chain by `secp256r1_verify` — e.g. Tier 1 40 XLM [`189e7fa7…8bee3b`](https://stellar.expert/explorer/testnet/tx/189e7fa7f58a43e1f481fd585d3f02d016b07e8d04d25bbbb4938cb19b8bee3b) on session contract `CCXWUQWNY5U6XNVIS2PVLLGGBJHMHUY6SALSHG77UKM6T7NGUEYAXVMN` (desktop run), and [`4be2851b…a21643`](https://stellar.expert/explorer/testnet/tx/4be2851ba55cb6d8f85f04008e767238ae78dd391e7ba69ba5bc201286a21643) (mobile run). The Phase 1 canonical deployment was exercised with delegated Ed25519 keys. Browser P-256 keys, not OS WebAuthn prompts.
 - **AI assistance:** built with the help of an AI coding assistant (Grok Bot), directed and reviewed by Logan Gillard.

@@ -104,7 +104,14 @@ Passkey payouts verify a real `secp256r1` signature over a domain-separated payl
 
 **Final on-chain state:** 340 XLM held, 0 reserved, 160 XLM disbursed, journal sequence 5, head `0dddcaf696c0cb204c16d663cdf242b9fc2bca90b5bf51d9d20dd8ecc936a4f0`. Full details are in [`docs/TESTNET_EVIDENCE.md`](docs/TESTNET_EVIDENCE.md).
 
-**Honesty note on passkeys:** the live Testnet transactions above were signed with **delegated Ed25519 keys**. The `secp256r1` passkey path is implemented in the contract and covered by the Rust tests (valid signature, tampered signature, replayed nonce, full WebAuthn assertion), but it has not yet been exercised in a live Testnet transaction.
+**Passkeys verified live on-chain (Fix Pass A, 20 Dec 2026):** the browser app now has a **Live Stellar Testnet** mode. One click ("Launch Live Testnet Session") creates ephemeral Friendbot-funded Testnet accounts and a real browser **P-256 (secp256r1)** key, then deploys a fresh CrewCard instance from the verified WASM `a26d3760…8a3964` with that P-256 public key configured on `ops_b2b` and `field_ops`. Every payout preset then submits a real **`request_payout_passkey`** transaction whose low-S P-256 signature over the domain-separated payload is verified on-chain by Soroban `secp256r1_verify`. The offline TypeScript mirror remains available as **Local Simulation (No Chain Calls)** and is labelled that way everywhere it appears. The Phase 1 canonical deployment (`CAJCJC…ZFCZ4Q`) was originally exercised with delegated Ed25519 keys; the live secp256r1 proofs below come from browser sessions. These are browser P-256 keys, not OS/WebAuthn authenticator prompts (the WebAuthn assertion path is covered by Rust tests).
+
+| Browser session (headless Playwright, real Testnet) | Session contract | Tier 1 `request_payout_passkey` (40 XLM) | Tier 2 queue 90 XLM → `veto_payout` | Tier 2 queue 120 XLM → `claim_payout` |
+|---|---|---|---|---|
+| Desktop 1280×720 | [`CCXW…XVMN`](https://stellar.expert/explorer/testnet/contract/CCXWUQWNY5U6XNVIS2PVLLGGBJHMHUY6SALSHG77UKM6T7NGUEYAXVMN) | [`189e7fa7…8bee3b`](https://stellar.expert/explorer/testnet/tx/189e7fa7f58a43e1f481fd585d3f02d016b07e8d04d25bbbb4938cb19b8bee3b) | [`3b46a82a…46847e`](https://stellar.expert/explorer/testnet/tx/3b46a82a999f1ff95162fe8858cf9c9e504edface97bb9a39f5b43018b46847e) → [`56c12acd…f44cf`](https://stellar.expert/explorer/testnet/tx/56c12acdd9e55d15f4d48af3e37ddf14324e29e28833c197d972d7e5a71f44cf) | [`25f228f6…b6a32d`](https://stellar.expert/explorer/testnet/tx/25f228f6df496dfeedd043e92b8945d2f6f5e3da2a5a9163219a9fc93eb6a32d) → [`e2ae2643…5277cf`](https://stellar.expert/explorer/testnet/tx/e2ae2643d49e5f177293a031f1aac7f785d09c9dde35001f337b69ac8a5277cf) |
+| Mobile 390×844 | [`CAJF…WSN2`](https://stellar.expert/explorer/testnet/contract/CAJF54CI4OH46XHFVLQNC4M54LI2FOUF7RPRU4PGTSJYAM7LN3YIWSN2) | [`4be2851b…a21643`](https://stellar.expert/explorer/testnet/tx/4be2851ba55cb6d8f85f04008e767238ae78dd391e7ba69ba5bc201286a21643) | `be86cc78…57810d` → [`cc313a25…db0f89`](https://stellar.expert/explorer/testnet/tx/cc313a25d791bdb16c72fc16338ecec265b29f597fc06621b9dec78663db0f89) | `8e4a2813…46c278` → [`495df6de…73a140`](https://stellar.expert/explorer/testnet/tx/495df6defbfbc9d806c0b6c6b4def91c8cf4cc8d455ea6dd4bd69e0b2673a140) |
+
+In both runs Tier 3 presets were refused by live Soroban RPC `simulateTransaction` against the session contract with `Error(Contract, #10) PayeeNotApproved` and `#11 ExceedsVetoCap`; final session state was 340 XLM held, 160 XLM disbursed, journal #5 — with 0 console errors, 0 page errors and 0 horizontal overflow. Full list in [`docs/TESTNET_EVIDENCE.md`](docs/TESTNET_EVIDENCE.md).
 
 ---
 
@@ -120,7 +127,7 @@ cargo test --locked                 # 16 tests
 stellar contract build              # reproducible crewcard.wasm
 sha256sum target/wasm32v1-none/release/crewcard.wasm
 
-# Web app (interactive sandbox + live Testnet proof panel)
+# Web app (Live Stellar Testnet workspace + Local Simulation + live Testnet proof panel)
 cd web
 npm ci
 npm test                            # 4 engine tests
@@ -136,7 +143,7 @@ To preview the web app locally: `cd web && npm run build && npx vite preview`.
 
 ## Screenshots
 
-| Desktop hero | Interactive sandbox |
+| Desktop hero | Live Stellar Testnet workspace |
 |---|---|
 | ![Hero and 3-tier rail](docs/screenshots/desktop-hero.png) | ![Sandbox](docs/screenshots/desktop-sandbox.png) |
 
@@ -149,6 +156,6 @@ To preview the web app locally: `cd web && npm run build && npx vite preview`.
 ## Disclosures
 
 - **Testnet only.** CrewCard runs on Stellar Testnet with throwaway Friendbot-funded identities. It is unaudited and not intended for real funds.
-- **Sandbox vs. chain.** The interactive browser sandbox is a deterministic TypeScript mirror of the contract rules, for instant exploration. The Testnet proof panel shows the real deployed contract and links every transaction to Stellar Expert. The panel reads the latest ledger live from Testnet RPC and falls back to the recorded snapshot if RPC is unreachable.
+- **Live vs. simulation.** **Live Stellar Testnet** mode sends real Soroban RPC transactions from the browser (deploy, init, deposit, policies with a P-256 key, `request_payout_passkey`, `veto_payout`, `claim_payout`, `set_frozen`) and links each one to Stellar Expert. **Local Simulation (No Chain Calls)** is the deterministic offline TypeScript mirror, labelled as a simulation in its tab, heading, notes and journal. The Testnet proof panel shows live RPC reads of `get_treasury_summary` for the canonical contract and for the active browser session contract.
 - **AI assistance.** This project was designed, built, tested and documented with the help of an AI coding assistant (Grok Bot), directed and reviewed by Logan Gillard.
 - **License:** Apache-2.0.

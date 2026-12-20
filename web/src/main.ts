@@ -32,6 +32,25 @@ import {
   XLM_SAC_ID,
   fetchLiveTestnetStatus,
 } from "./testnet";
+import {
+  EXPLORER_CONTRACT_BASE,
+  LiveContractError,
+  type LiveSession,
+  arg,
+  buildSignedPasskeyCall,
+  hex as bytesToHex,
+  invokeLive,
+  latestLedger,
+  launchLiveSession,
+  readLiveState,
+  refreshSession,
+  simulateLive,
+  readSummaryReadOnly,
+  type SummaryView,
+} from "./livechain";
+import { xdr } from "@stellar/stellar-sdk";
+
+import { type AppMode } from "./modes";
 
 interface ComposerForm {
   policyId: string;
@@ -47,6 +66,8 @@ interface BannerState {
   title: string;
   detail: string;
   code?: string;
+  txs?: { label: string; hash: string }[];
+  modeTag?: string;
 }
 
 const COPY_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
@@ -70,6 +91,115 @@ let rpcStatus: LiveRpcStatus = {
 };
 let copiedKey: string | null = null;
 let passkeyNotice = "";
+let simStateRef: SandboxState | null = null;
+let canonicalLive: SummaryView | null = null;
+const CANONICAL_ADMIN = "GD66JWRUCUNRQTDZB3E7PFN5FQM4ETVRJIJJXUFQ3G6WJNKRJDOPNAXV";
+
+// ---- Mode: Live Stellar Testnet (real RPC transactions) vs Local Simulation (offline TS mirror) ----
+let mode: AppMode = "live";
+let liveSession: LiveSession | null = null;
+let liveLaunching = false;
+let liveBusy = false;
+let liveSteps: { text: string; hash?: string }[] = [];
+let liveError = "";
+let liveLedger = 0;
+const liveTxBySeq: Record<number, string> = {};
+const livePendingTx: Record<number, { request?: string; settle?: string; auth?: string }> = {};
+
+function isLive(): boolean {
+  return mode === "live";
+}
+
+function livePayeeFor(demoAddr: string): string {
+  if (!liveSession) return demoAddr;
+  if (demoAddr === DEMO_PAYEES[0].address) return liveSession.contractor.publicKey();
+  if (demoAddr === DEMO_PAYEES[1].address) return liveSession.anchor.publicKey();
+  return liveSession.stranger.publicKey();
+}
+
+function livePayeeName(addr: string): string {
+  if (!liveSession) return shortAddr(addr);
+  if (addr === liveSession.contractor.publicKey()) return DEMO_PAYEES[0].name;
+  if (addr === liveSession.anchor.publicKey()) return DEMO_PAYEES[1].name;
+  if (addr === liveSession.stranger.publicKey()) return DEMO_PAYEES[2].name;
+  return shortAddr(addr);
+}
+
+/** Project the live on-chain session state into the shared view model used by the renderer. */
+function syncLiveView(): void {
+  const ls = liveSession;
+  if (!ls || !ls.state) return;
+  const st = ls.state;
+  const base = createInitialState();
+  const policies: SandboxState["policies"] = {};
+  for (const [pid, p] of Object.entries(st.policies)) {
+    const proto = base.policies[pid];
+    policies[pid] = {
+      ...(proto ?? base.policies[Object.keys(base.policies)[0]]),
+      policyId: pid,
+      label: p.label,
+      instantCap: p.instantCap,
+      vetoCap: p.vetoCap,
+      periodCap: p.periodCap,
+      periodSpent: p.periodSpent,
+      vetoWindowLedgers: p.vetoWindowLedgers,
+      passkeyNonce: p.passkeyNonce,
+      approvedPayees: p.approvedPayees,
+      frozen: p.frozen,
+    };
+  }
+  state = {
+    ...base,
+    currentLedger: Math.max(st.ledger, liveLedger),
+    heldBalance: st.held,
+    reservedBalance: st.reserved,
+    totalDisbursed: st.disbursed,
+    journalSeq: st.journalSeq,
+    journalHead: st.journalHead,
+    policies,
+    pending: st.pending.map((p) => ({
+      disbursementId: p.disbursementId,
+      policyId: p.policyId,
+      payee: p.payee,
+      payeeName: livePayeeName(p.payee),
+      amount: p.amount,
+      invoiceRef: "",
+      invoiceHash: p.invoiceHash,
+      note: p.note,
+      authLabel: livePendingTx[p.disbursementId]?.auth ?? "Browser P-256 Key (secp256r1)",
+      signaturePreview: "",
+      createdLedger: p.createdLedger,
+      createdPeriodStart: p.createdLedger,
+      unlockLedger: p.unlockLedger,
+      status: p.status,
+    })),
+    journal: ls.journal.map((j) => ({
+      seq: j.seq,
+      action: j.action,
+      disbursementId: j.disbursementId,
+      policyId: j.policyId,
+      payee: j.payee,
+      payeeName: livePayeeName(j.payee),
+      amount: j.amount,
+      invoiceHash: j.invoiceHash,
+      note: "",
+      authLabel: j.authLabel,
+      ledger: j.ledger,
+      prevHash: j.prevHead,
+      headHash: j.headHash,
+    })),
+  };
+}
+
+function txLinksHtml(txs?: { label: string; hash: string }[]): string {
+  if (!txs || txs.length === 0) return "";
+  return `<div class="tx-links-row">${txs
+    .map(
+      (t) =>
+        `<a class="tx-link" data-live-tx="${t.hash}" href="${EXPLORER_TX_BASE}${t.hash}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.label)}: ${shortHash(t.hash)} ↗</a>`
+    )
+    .join("")}</div>`;
+}
 
 function escapeHtml(s: string): string {
   return s
@@ -89,7 +219,7 @@ function updateTierPreviewDom(): void {
   const el = document.getElementById("tier-preview-box");
   if (!el) return;
   const amt = xlmToStroops(Number(form.amountXlm));
-  const preview = previewTier(state, form.policyId, form.payee, amt);
+  const preview = previewTier(state, form.policyId, isLive() && liveSession ? livePayeeFor(form.payee) : form.payee, amt);
   el.className = `tier-preview t${preview.tier}`;
   el.innerHTML = `<span>${escapeHtml(preview.reason)}</span><span class="mono">Tier ${preview.tier}</span>`;
 }
@@ -107,14 +237,52 @@ function actionPill(action: string): string {
   return `<span class="pill">${escapeHtml(action)}</span>`;
 }
 
+function renderLiveSessionPanel(): string {
+  if (!liveSession) {
+    return `<div class="mode-note mode-note-live" id="live-session-panel">
+      <div>
+        <strong>Live Stellar Testnet</strong> — one click creates ephemeral Testnet accounts (Friendbot-funded), a real browser P-256 (secp256r1) key, and deploys a fresh CrewCard instance from the verified WASM with that P-256 key configured on both policies. No wallet extension, no keys stored.
+        ${liveError ? `<div class="live-error" id="live-error">${escapeHtml(liveError)}</div>` : ""}
+        ${
+          liveSteps.length
+            ? `<ol class="live-steps" id="live-steps">${liveSteps
+                .map(
+                  (st) =>
+                    `<li>${escapeHtml(st.text)}${st.hash ? ` · <a class="tx-link" href="${EXPLORER_TX_BASE}${st.hash}" target="_blank" rel="noopener noreferrer">${shortHash(st.hash)} ↗</a>` : ""}</li>`
+                )
+                .join("")}</ol>`
+            : ""
+        }
+      </div>
+      <button type="button" class="btn btn-primary" id="btn-launch-live" ${liveLaunching ? "disabled" : ""}>${liveLaunching ? "Launching Live Testnet Session…" : "Launch Live Testnet Session"}</button>
+    </div>`;
+  }
+  const ls = liveSession;
+  const ops = ls.state?.policies["ops_b2b"];
+  return `<div class="mode-note mode-note-live" id="live-session-panel">
+    <div class="live-session-grid">
+      <div><span class="meta-label">Live Session Contract (Stellar Testnet)</span><br /><a class="tx-link mono" id="live-contract-link" href="${EXPLORER_CONTRACT_BASE}${ls.contractId}" target="_blank" rel="noopener noreferrer">${ls.contractId} ↗</a></div>
+      <div><span class="meta-label">Passkey on Policies</span><br /><span class="mono" id="live-passkey-pk">Browser P-256 Key (secp256r1) · ${ops?.hasPasskey ? shortHash(ops.passkeyPkHex) : "not configured"}</span></div>
+      <div><span class="meta-label">Session Setup Transactions</span><br />${ls.setupTxs
+        .map(
+          (t) =>
+            `<a class="tx-link" href="${EXPLORER_TX_BASE}${t.hash}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t.label)}">${t.step}. ${escapeHtml(t.fn)} ↗</a>`
+        )
+        .join(" · ")}</div>
+    </div>
+    ${liveBusy ? `<div class="live-busy" id="live-busy">Submitting real Stellar Testnet transaction…</div>` : ""}
+  </div>`;
+}
+
 function render(): void {
   const root = document.getElementById("app");
   if (!root) return;
+  if (isLive() && liveSession?.state) syncLiveView();
 
   const available = getAvailableBalance(state);
   const activePendingCount = state.pending.filter((p) => p.status === "Pending").length;
   const amtStroops = xlmToStroops(Number(form.amountXlm));
-  const preview = previewTier(state, form.policyId, form.payee, amtStroops);
+  const preview = previewTier(state, form.policyId, isLive() && liveSession ? livePayeeFor(form.payee) : form.payee, amtStroops);
 
   root.innerHTML = `
     <header class="topbar">
@@ -126,22 +294,22 @@ function render(): void {
         <div class="topbar-right">
           <nav class="nav-links" aria-label="Primary">
             <a href="#rail">3-Tier Rail</a>
-            <a href="#sandbox">Live Sandbox</a>
+            <a href="#sandbox">${isLive() ? "Live Testnet Workspace" : "Simulation Sandbox"}</a>
             <a href="#journal">SHA-256 Journal</a>
             <a href="#testnet">Testnet Proof</a>
           </nav>
           <span class="pill pill-testnet"><span class="dot"></span>Stellar Testnet Only</span>
-          <button type="button" class="btn btn-secondary" id="btn-reset">Reset Sandbox</button>
+          <button type="button" class="btn btn-secondary" id="btn-reset">${isLive() ? "New Live Session" : "Reset Simulation"}</button>
         </div>
       </div>
     </header>
 
     <main class="container">
       <section class="hero" id="rail">
-        <div class="hero-eyebrow">Protocol 30 · Passkey Smart-Account Treasury</div>
+        <div class="hero-eyebrow">Protocol 30 · P-256 Passkey-Verified Contractor Payouts</div>
         <h1>B2B contractor payouts that don't wait on Finance—and can't drain the treasury.</h1>
         <p class="hero-sub">
-          CrewCard replaces slow 3-of-5 multisigs and risky hot wallets with <strong>3-Tier Optimistic Spend Governance</strong> on Stellar Soroban. Built for wallet-native contractors, global agencies, and field cash-out anchors—not retail card swipes.
+          CrewCard replaces slow 3-of-5 multisigs and risky hot wallets with <strong>3-Tier Optimistic Spend Governance</strong> on Stellar Soroban. Built for <strong>human finance &amp; ops teams</strong> paying wallet-native B2B contractors, global agencies, and field cash-out anchors—not AI-agent guardrails and not retail card swipes.
         </p>
 
         <div class="tier-rail">
@@ -177,15 +345,25 @@ function render(): void {
       <section class="section" id="sandbox">
         <div class="section-head">
           <div>
-            <h2>Interactive 3-Tier Sandbox</h2>
-            <p>Deterministic mirror of deployed Soroban contract <span class="mono">${shortAddr(CONTRACT_ID)}</span> with live Web Crypto SHA-256 &amp; P-256 signing.</p>
+            <h2>${isLive() ? "Interactive 3-Tier Workspace · Live Stellar Testnet" : "Interactive 3-Tier Workspace · Local Simulation (No Chain Calls)"}</h2>
+            <p>${
+              isLive()
+                ? `Every preset below sends <strong>real Stellar Testnet transactions</strong> to a fresh CrewCard instance deployed from verified WASM <span class="mono">${shortAddr(WASM_SHA256)}</span>, signed by a real browser P-256 (secp256r1) key and verified on-chain by Soroban <span class="mono">secp256r1_verify</span>.`
+                : `<strong>Local Simulation (No Chain Calls):</strong> deterministic offline TypeScript mirror of Soroban contract <span class="mono">${shortAddr(CONTRACT_ID)}</span>. Nothing here is submitted to Stellar; switch to <strong>Live Stellar Testnet</strong> for real on-chain transactions.`
+            }</p>
           </div>
           <span class="pill pill-indigo mono">Journal Head #${state.journalSeq} · ${shortHash(state.journalHead)}</span>
         </div>
 
+        <div class="mode-switch" id="mode-switch" role="tablist" aria-label="Execution mode">
+          <button type="button" role="tab" class="mode-btn ${isLive() ? "active" : ""}" data-mode="live" aria-selected="${isLive()}"><span class="dot"></span>Live Stellar Testnet</button>
+          <button type="button" role="tab" class="mode-btn ${!isLive() ? "active" : ""}" data-mode="simulation" aria-selected="${!isLive()}">Local Simulation (No Chain Calls)</button>
+        </div>
+        ${isLive() ? renderLiveSessionPanel() : `<div class="mode-note mode-note-sim" id="simulation-label"><strong>Local Simulation (No Chain Calls)</strong> — results below are computed offline in your browser and are not Stellar transactions.</div>`}
+
         <div class="kpi-grid">
           <div class="kpi-card">
-            <div class="kpi-label">Treasury Held</div>
+            <div class="kpi-label">Treasury Held${isLive() && liveSession ? " · Live Chain" : ""}</div>
             <div class="kpi-value" id="kpi-held">${formatXlm(state.heldBalance)}</div>
             <div class="kpi-sub">Total SAC balance in contract</div>
           </div>
@@ -246,7 +424,7 @@ function render(): void {
                 <select id="inp-payee">
                   ${DEMO_PAYEES.map(
                     (payee) =>
-                      `<option value="${payee.address}" ${form.payee === payee.address ? "selected" : ""}>${escapeHtml(payee.name)} · ${shortAddr(payee.address)}</option>`
+                      `<option value="${payee.address}" ${form.payee === payee.address ? "selected" : ""}>${escapeHtml(payee.name)} · ${shortAddr(isLive() && liveSession ? livePayeeFor(payee.address) : payee.address)}</option>`
                   ).join("")}
                 </select>
               </div>
@@ -274,8 +452,8 @@ function render(): void {
 
               <div class="auth-row">
                 <div class="segmented" role="group" aria-label="Authentication mode">
-                  <button type="button" data-auth="passkey" class="${form.authMode === "passkey" ? "active" : ""}">Passkey P-256</button>
-                  <button type="button" data-auth="delegate" class="${form.authMode === "delegate" ? "active" : ""}">Delegate Signer</button>
+                  <button type="button" data-auth="passkey" class="${form.authMode === "passkey" ? "active" : ""}">${isLive() ? "Browser P-256 Key (secp256r1)" : "P-256 Key (Simulation)"}</button>
+                  ${isLive() ? "" : `<button type="button" data-auth="delegate" class="${form.authMode === "delegate" ? "active" : ""}">Delegate Signer</button>`}
                 </div>
                 <button type="button" class="btn btn-secondary" id="btn-enroll-pk">
                   ${hasEnrolledWebAuthn() ? "WebAuthn Enrolled ✓" : "Enroll Browser Passkey"}
@@ -294,6 +472,8 @@ function render(): void {
                     <strong>${escapeHtml(banner.title)}</strong><br />
                     ${escapeHtml(banner.detail)}
                     ${banner.code ? `<code class="banner-code">${escapeHtml(banner.code)}</code>` : ""}
+                    ${txLinksHtml(banner.txs)}
+                    <div class="banner-mode">${escapeHtml(banner.modeTag ?? (isLive() ? "Live Stellar Testnet · real on-chain transaction" : "Local Simulation (No Chain Calls)"))}</div>
                   </div>`
                 : ""
             }
@@ -307,10 +487,14 @@ function render(): void {
               </div>
 
               <div class="ledger-bar">
-                <span style="font-size:12.5px;color:var(--ink-secondary);">Auto-ticks every 5s (Stellar ledger pace)</span>
+                <span style="font-size:12.5px;color:var(--ink-secondary);">${isLive() ? "Real Stellar Testnet ledger from RPC getLatestLedger (~5s)" : "Local Simulation clock · auto-ticks every 5s"}</span>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-secondary" id="btn-tick-1">+1 Ledger</button>
-                  <button type="button" class="btn btn-secondary" id="btn-tick-6">Fast-Forward +6 Ledgers</button>
+                  ${
+                    isLive()
+                      ? `<button type="button" class="btn btn-secondary" id="btn-refresh-live">Refresh Live Ledger</button>`
+                      : `<button type="button" class="btn btn-secondary" id="btn-tick-1">+1 Ledger</button>
+                  <button type="button" class="btn btn-secondary" id="btn-tick-6">Fast-Forward +6 Ledgers</button>`
+                  }
                 </div>
               </div>
 
@@ -410,7 +594,7 @@ function render(): void {
         <div class="panel">
           <div class="panel-header">
             <div>
-              <h3 class="panel-title">SHA-256 Disbursement Journal</h3>
+              <h3 class="panel-title">SHA-256 Disbursement Journal${isLive() ? " · Live Stellar Testnet" : " · Local Simulation (No Chain Calls)"}</h3>
               <p style="margin:3px 0 0;font-size:13px;color:var(--ink-secondary);">Every instant settlement, Tier-2 escrow, Finance veto, and optimistic claim extends the cryptographic hash chain.</p>
             </div>
             <span class="pill mono">Head: ${shortHash(state.journalHead)}</span>
@@ -439,7 +623,13 @@ function render(): void {
                             <td data-label="Amount" class="mono"><strong>${formatXlm(e.amount)}</strong></td>
                             <td data-label="Payee">${escapeHtml(e.payeeName)}<br /><span class="mono" style="font-size:11.5px;color:var(--ink-muted);">${e.policyId} · L${e.ledger.toLocaleString()}</span></td>
                             <td data-label="Invoice" class="mono" style="font-size:12px;">${shortHash(e.invoiceHash)}</td>
-                            <td data-label="Chain" class="mono" style="font-size:11.5px;color:var(--ink-secondary);">${shortHash(e.prevHash)} → <strong>${shortHash(e.headHash)}</strong></td>
+                            <td data-label="Chain" class="mono" style="font-size:11.5px;color:var(--ink-secondary);">${shortHash(e.prevHash)} → <strong>${shortHash(e.headHash)}</strong>${
+                              isLive() && liveTxBySeq[e.seq]
+                                ? `<br /><a class="tx-link" data-live-tx="${liveTxBySeq[e.seq]}" href="${EXPLORER_TX_BASE}${liveTxBySeq[e.seq]}" target="_blank" rel="noopener noreferrer">Live tx ${shortHash(liveTxBySeq[e.seq])} ↗</a>`
+                                : isLive()
+                                  ? ""
+                                  : `<br /><span style="font-size:11px;color:var(--ink-muted);">Local Simulation (No Chain Calls)</span>`
+                            }</td>
                           </tr>`
                         )
                         .join("")}
@@ -462,6 +652,26 @@ function render(): void {
         </div>
 
         <div class="panel">
+          <div class="mode-note mode-note-live" id="live-rpc-reads">
+            <div class="live-session-grid">
+              <div>
+                <span class="meta-label">Canonical Contract · Live RPC Read (get_treasury_summary)</span><br />
+                ${
+                  canonicalLive
+                    ? `<span class="mono" id="canonical-live-summary">Held ${formatXlm(canonicalLive.held)} · Reserved ${formatXlm(canonicalLive.reserved)} · Disbursed ${formatXlm(canonicalLive.disbursed)} · Journal #${canonicalLive.journalSeq} · Head ${shortHash(canonicalLive.journalHead)}</span>`
+                    : `<span class="mono">Live RPC read pending or unavailable — recorded snapshot below (${VERIFIED_TESTNET_SNAPSHOT.recordedAt})</span>`
+                }
+              </div>
+              <div>
+                <span class="meta-label">Active Browser Session Contract · Live RPC Read</span><br />
+                ${
+                  liveSession?.state
+                    ? `<a class="tx-link mono" href="${EXPLORER_CONTRACT_BASE}${liveSession.contractId}" target="_blank" rel="noopener noreferrer">${shortAddr(liveSession.contractId)} ↗</a> · <span class="mono" id="session-live-summary">Held ${formatXlm(liveSession.state.held)} · Reserved ${formatXlm(liveSession.state.reserved)} · Disbursed ${formatXlm(liveSession.state.disbursed)} · Journal #${liveSession.state.journalSeq}</span>`
+                    : `<span class="mono">No browser session yet — click “Launch Live Testnet Session” in the workspace above.</span>`
+                }
+              </div>
+            </div>
+          </div>
           <div class="meta-grid">
             <div class="meta-card">
               <div class="meta-label">Deployed Contract ID (Testnet)</div>
@@ -625,6 +835,10 @@ async function submitPayout(): Promise<void> {
 
 function bindEvents(): void {
   document.getElementById("btn-reset")?.addEventListener("click", () => {
+    if (isLive()) {
+      void liveLaunch();
+      return;
+    }
     state = createInitialState();
     banner = {
       kind: "ok",
@@ -673,7 +887,8 @@ function bindEvents(): void {
 
   document.getElementById("payout-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
-    void submitPayout();
+    if (isLive()) void liveSubmitPayout();
+    else void submitPayout();
   });
 
   document.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((btn) => {
@@ -726,7 +941,8 @@ function bindEvents(): void {
         };
       }
       await refreshInvoiceHash();
-      await submitPayout();
+      if (isLive()) await liveSubmitPayout();
+      else await submitPayout();
     });
   });
 
@@ -743,6 +959,10 @@ function bindEvents(): void {
   document.querySelectorAll<HTMLButtonElement>("[data-veto]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = Number(btn.dataset.veto);
+      if (isLive()) {
+        await liveVeto(id);
+        return;
+      }
       try {
         const item = await executeVetoPayout(state, id);
         banner = {
@@ -765,6 +985,10 @@ function bindEvents(): void {
   document.querySelectorAll<HTMLButtonElement>("[data-claim]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = Number(btn.dataset.claim);
+      if (isLive()) {
+        await liveClaim(id);
+        return;
+      }
       try {
         const item = await executeClaimPayout(state, id);
         banner = {
@@ -787,6 +1011,10 @@ function bindEvents(): void {
   document.querySelectorAll<HTMLButtonElement>("[data-freeze]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const pid = btn.dataset.freeze!;
+      if (isLive()) {
+        void liveFreeze(pid);
+        return;
+      }
       const cur = state.policies[pid];
       if (!cur) return;
       setPolicyFrozen(state, pid, !cur.frozen);
@@ -799,6 +1027,27 @@ function bindEvents(): void {
       };
       render();
     });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const next: AppMode = btn.dataset.mode === "simulation" ? "simulation" : "live";
+      if (next === mode) return;
+      if (mode === "simulation") simStateRef = state;
+      mode = next;
+      banner = null;
+      if (mode === "simulation") state = simStateRef ?? state;
+      else if (!liveSession) state = createInitialState();
+      render();
+    });
+  });
+
+  document.getElementById("btn-launch-live")?.addEventListener("click", () => {
+    void liveLaunch();
+  });
+
+  document.getElementById("btn-refresh-live")?.addEventListener("click", () => {
+    void liveRefreshLedger();
   });
 
   document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((btn) => {
@@ -834,10 +1083,15 @@ async function boot(): Promise<void> {
       p.periodStart = status.latestLedger;
     }
   }
+  canonicalLive = await readSummaryReadOnly(CONTRACT_ID, CANONICAL_ADMIN);
   render();
 
   // Gentle 5-second Stellar ledger clock
   setInterval(() => {
+    if (isLive()) {
+      if (liveSession && !liveBusy && !liveLaunching) void liveRefreshLedger();
+      return;
+    }
     state.currentLedger += 1;
     const pill = document.getElementById("ledger-pill");
     if (pill) pill.textContent = `Ledger #${state.currentLedger.toLocaleString()}`;
@@ -848,3 +1102,272 @@ async function boot(): Promise<void> {
 }
 
 void boot();
+
+// ===================== Live Stellar Testnet actions =====================
+
+function liveRecord(label: string, fn: string, hash: string, ledger: number): void {
+  if (!liveSession) return;
+  liveSession.actionTxs.push({ step: liveSession.actionTxs.length + 1, label, fn, hash, ledger });
+}
+
+function liveJournalPush(
+  action: "InstantPaid" | "PendingQueued" | "PayoutVetoed" | "PayoutClaimed",
+  seq: number,
+  disbursementId: number,
+  policyId: string,
+  payee: string,
+  amount: bigint,
+  invoiceHash: string,
+  authLabel: string,
+  ledger: number,
+  headHash: string,
+  txHash: string
+): void {
+  if (!liveSession) return;
+  const prev = liveSession.journal.length ? liveSession.journal[liveSession.journal.length - 1].headHash : "0".repeat(64);
+  liveSession.journal.push({ seq, action, disbursementId, policyId, payee, amount, invoiceHash, authLabel, ledger, headHash, prevHead: prev, txHash });
+  liveTxBySeq[seq] = txHash;
+}
+
+function bigOf(v: unknown): bigint {
+  return typeof v === "bigint" ? v : BigInt(String(v ?? 0));
+}
+function hexOf(v: unknown): string {
+  if (v instanceof Uint8Array) return bytesToHex(v);
+  return typeof v === "string" ? v : "";
+}
+
+async function liveLaunch(): Promise<void> {
+  if (liveLaunching) return;
+  liveLaunching = true;
+  liveError = "";
+  liveSteps = [];
+  banner = null;
+  liveSession = null;
+  for (const k of Object.keys(liveTxBySeq)) delete liveTxBySeq[Number(k)];
+  for (const k of Object.keys(livePendingTx)) delete livePendingTx[Number(k)];
+  render();
+  try {
+    const session = await launchLiveSession((step, detail, hash) => {
+      liveSteps.push({ text: detail ?? step, hash });
+      render();
+    });
+    liveSession = session;
+    liveLedger = session.state?.ledger ?? 0;
+    banner = {
+      kind: "ok",
+      title: "Live Testnet Session Ready",
+      detail: `Fresh CrewCard instance ${shortAddr(session.contractId)} deployed on Stellar Testnet with a real browser P-256 (secp256r1) key on ops_b2b and field_ops. Treasury funded with 500 XLM. Run any preset to send real transactions.`,
+      txs: session.setupTxs.map((t) => ({ label: t.fn, hash: t.hash })),
+    };
+  } catch (err) {
+    liveError = err instanceof Error ? err.message : String(err);
+  } finally {
+    liveLaunching = false;
+    render();
+  }
+}
+
+function liveNeedsSession(): boolean {
+  if (liveSession) return false;
+  banner = {
+    kind: "warn",
+    title: "Launch a Live Testnet Session first",
+    detail: "Click “Launch Live Testnet Session” above. It takes about 30 seconds and needs no wallet.",
+  };
+  render();
+  return true;
+}
+
+async function liveSubmitPayout(): Promise<void> {
+  if (liveNeedsSession() || !liveSession || liveBusy) return;
+  const ls = liveSession;
+  const amount = xlmToStroops(Number(form.amountXlm));
+  const payee = livePayeeFor(form.payee);
+  liveBusy = true;
+  banner = { kind: "warn", title: "Signing with Browser P-256 Key (secp256r1)…", detail: "Computing the domain-separated payload and submitting request_payout_passkey to Stellar Testnet." };
+  render();
+  try {
+    await refreshSession(ls);
+    const signed = await buildSignedPasskeyCall(ls, {
+      policyId: form.policyId,
+      payee,
+      amount,
+      invoiceRef: form.invoiceRef,
+      note: form.note,
+    });
+    const out = await invokeLive(ls.admin, ls.contractId, "request_payout_passkey", signed.args);
+    const rv = (out.returnValue ?? {}) as Record<string, unknown>;
+    const tier = Number(rv.tier ?? 0);
+    const seq = Number(bigOf(rv.journal_seq));
+    const did = Number(bigOf(rv.disbursement_id));
+    const head = hexOf(rv.journal_head);
+    const auth = "Browser P-256 Key (secp256r1) · verified on-chain";
+    liveRecord("request_payout_passkey", "request_payout_passkey", out.hash, out.ledger);
+    if (tier === 1) {
+      liveJournalPush("InstantPaid", seq, 0, form.policyId, payee, amount, signed.invoiceHash, auth, out.ledger, head, out.hash);
+      banner = {
+        kind: "ok",
+        title: `Tier 1 Instant Settled On-Chain · ${formatXlm(amount)}`,
+        detail: `Real request_payout_passkey transaction confirmed in ledger #${out.ledger.toLocaleString()}. The P-256 signature (low-S: ${signed.lowS ? "yes" : "no"}) was verified on-chain by Soroban secp256r1_verify. Journal #${seq}.`,
+        code: `payload_hash=${shortHash(signed.payloadHash)} · sig=${signed.signature.slice(0, 16)}… · nonce=${signed.nonce}`,
+        txs: [{ label: "Stellar Expert tx", hash: out.hash }],
+      };
+    } else {
+      liveJournalPush("PendingQueued", seq, did, form.policyId, payee, amount, signed.invoiceHash, auth, out.ledger, head, out.hash);
+      livePendingTx[did] = { request: out.hash, auth };
+      banner = {
+        kind: "warn",
+        title: `Tier 2 Escrowed On-Chain · Disbursement #${did} (${formatXlm(amount)})`,
+        detail: `Real request_payout_passkey transaction confirmed in ledger #${out.ledger.toLocaleString()}. Locked until ledger #${bigOf(rv.unlock_ledger).toLocaleString()} — Finance can 1-tap Veto before then; anyone can Claim after.`,
+        code: `payload_hash=${shortHash(signed.payloadHash)} · sig=${signed.signature.slice(0, 16)}… · nonce=${signed.nonce}`,
+        txs: [{ label: "Queue tx", hash: out.hash }],
+      };
+    }
+  } catch (err) {
+    if (err instanceof LiveContractError && err.simulated) {
+      const why =
+        err.code === 10
+          ? `${livePayeeName(payee)} is not on the approved payee list for ${form.policyId}.`
+          : err.code === 11
+            ? `${formatXlm(amount)} exceeds the hard veto cap for ${form.policyId}.`
+            : "The live Testnet contract refused this request.";
+      banner = {
+        kind: "err",
+        title: `Tier 3 Hard Block · Rejected by Live Soroban Simulation`,
+        detail: `${why} Nothing was submitted; the rejection comes from Soroban RPC simulateTransaction against the live session contract.`,
+        code: err.hostErrorLabel,
+        modeTag: "Live Stellar Testnet · RPC simulateTransaction (contract refusal, no state change)",
+      };
+    } else {
+      banner = { kind: "err", title: "Live Testnet request failed", detail: err instanceof Error ? err.message.slice(0, 300) : String(err) };
+    }
+  } finally {
+    try {
+      await refreshSession(ls);
+    } catch {
+      /* keep last known state */
+    }
+    liveBusy = false;
+    render();
+  }
+}
+
+async function liveVeto(id: number): Promise<void> {
+  if (!liveSession || liveBusy) return;
+  const ls = liveSession;
+  liveBusy = true;
+  render();
+  try {
+    const out = await invokeLive(ls.admin, ls.contractId, "veto_payout", [arg.u64(id)]);
+    const rv = (out.returnValue ?? {}) as Record<string, unknown>;
+    liveRecord("veto_payout", "veto_payout", out.hash, out.ledger);
+    await refreshSession(ls);
+    const seq = ls.state?.journalSeq ?? 0;
+    liveJournalPush("PayoutVetoed", seq, id, String(rv.policy_id ?? ""), String(rv.payee ?? ""), bigOf(rv.amount), hexOf(rv.invoice_hash), "Finance Admin", out.ledger, ls.state?.journalHead ?? "", out.hash);
+    const reqTx = livePendingTx[id]?.request;
+    banner = {
+      kind: "ok",
+      title: `Finance Vetoed Disbursement #${id} On-Chain`,
+      detail: `Real veto_payout transaction confirmed in ledger #${out.ledger.toLocaleString()}. ${formatXlm(bigOf(rv.amount))} escrow released back to available treasury — 0 stroops left the contract.`,
+      txs: [...(reqTx ? [{ label: "Queue tx", hash: reqTx }] : []), { label: "Veto tx", hash: out.hash }],
+    };
+  } catch (err) {
+    banner = {
+      kind: "err",
+      title: "Veto rejected on-chain",
+      detail: err instanceof Error ? err.message.slice(0, 240) : String(err),
+      code: err instanceof LiveContractError ? err.hostErrorLabel : undefined,
+    };
+  } finally {
+    liveBusy = false;
+    render();
+  }
+}
+
+async function liveClaim(id: number): Promise<void> {
+  if (!liveSession || liveBusy) return;
+  const ls = liveSession;
+  liveBusy = true;
+  render();
+  try {
+    const out = await invokeLive(ls.contractor, ls.contractId, "claim_payout", [arg.u64(id)]);
+    const rv = (out.returnValue ?? {}) as Record<string, unknown>;
+    liveRecord("claim_payout", "claim_payout", out.hash, out.ledger);
+    await refreshSession(ls);
+    const seq = ls.state?.journalSeq ?? 0;
+    liveJournalPush("PayoutClaimed", seq, id, String(rv.policy_id ?? ""), String(rv.payee ?? ""), bigOf(rv.amount), hexOf(rv.invoice_hash), "Permissionless Claim", out.ledger, ls.state?.journalHead ?? "", out.hash);
+    const reqTx = livePendingTx[id]?.request;
+    banner = {
+      kind: "ok",
+      title: `Optimistic Claim Settled On-Chain · #${id} (${formatXlm(bigOf(rv.amount))})`,
+      detail: `Real permissionless claim_payout transaction confirmed in ledger #${out.ledger.toLocaleString()} after the veto window elapsed with no Finance objection.`,
+      txs: [...(reqTx ? [{ label: "Queue tx", hash: reqTx }] : []), { label: "Claim tx", hash: out.hash }],
+    };
+  } catch (err) {
+    banner = {
+      kind: "err",
+      title: "Claim rejected on-chain",
+      detail: err instanceof Error ? err.message.slice(0, 240) : String(err),
+      code: err instanceof LiveContractError ? err.hostErrorLabel : undefined,
+    };
+  } finally {
+    liveBusy = false;
+    render();
+  }
+}
+
+async function liveFreeze(pid: string): Promise<void> {
+  if (!liveSession || liveBusy) return;
+  const ls = liveSession;
+  const cur = ls.state?.policies[pid];
+  if (!cur) return;
+  const next = !cur.frozen;
+  liveBusy = true;
+  render();
+  try {
+    const out = await invokeLive(ls.admin, ls.contractId, "set_frozen", [arg.symbol(pid), xdr.ScVal.scvBool(next)]);
+    liveRecord(next ? "set_frozen" : "unfreeze", "set_frozen", out.hash, out.ledger);
+    banner = {
+      kind: next ? "warn" : "ok",
+      title: next ? `Policy ${pid} Frozen On-Chain` : `Policy ${pid} Unfrozen On-Chain`,
+      detail: next
+        ? "Real set_frozen transaction confirmed. New payout requests on this policy are hard-blocked (#5 PolicyFrozen)."
+        : "Real set_frozen transaction confirmed. Policy is active again.",
+      txs: [{ label: "set_frozen tx", hash: out.hash }],
+    };
+  } catch (err) {
+    banner = { kind: "err", title: "Freeze transaction failed", detail: err instanceof Error ? err.message.slice(0, 240) : String(err) };
+  } finally {
+    try {
+      await refreshSession(ls);
+    } catch {
+      /* ignore */
+    }
+    liveBusy = false;
+    render();
+  }
+}
+
+async function liveRefreshLedger(): Promise<void> {
+  if (!liveSession) return;
+  try {
+    await refreshSession(liveSession);
+    liveLedger = liveSession.state?.ledger ?? liveLedger;
+    render();
+  } catch {
+    /* keep last known */
+  }
+}
+
+// Exposed for the headless live-Testnet Playwright audit (read-only evidence export).
+(window as unknown as { __crewcardLive?: () => unknown }).__crewcardLive = () =>
+  liveSession
+    ? {
+        contractId: liveSession.contractId,
+        passkeyPublicKey: bytesToHex(liveSession.passkey.publicKeyUncompressed),
+        setupTxs: liveSession.setupTxs,
+        actionTxs: liveSession.actionTxs,
+        state: liveSession.state,
+      }
+    : null;
