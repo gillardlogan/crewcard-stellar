@@ -24,6 +24,20 @@ CrewCard is a Soroban treasury contract with three tiers:
 
 Every request, veto and claim is appended to a SHA-256 disbursement journal chain.
 
+## What judges can try in the live demo (Win-Upgrade Pass 1)
+- **Anchor a receipt:** drop a file or pick *Concrete Delivery #PO-4418*; its browser-computed SHA-256 becomes the on-chain `invoice_hash` (sample hash `73104e64…5eed72ff`, seen in Tier 1 tx [`5bfc108d…3c192f`](https://stellar.expert/explorer/testnet/tx/5bfc108da3b1f61e3f9012ac76ef689fee9af0db8f1b0d229e50a452539c192f)).
+- **Try to Break CrewCard:** five attacks against the live session contract, all refused with 0 XLM leaving the treasury: forged P-256 signature (`secp256r1_verify` host trap), replayed nonce (`#17 InvalidNonce`), unapproved payee (`#10`), over veto cap (`#11`), frozen policy (`#5`, with on-chain freeze [`c6739de8…05647a`](https://stellar.expert/explorer/testnet/tx/c6739de8ab5565b82a2786f025b364f78c02714e67f9e26469d85ea9b205647a) and unfreeze [`fef37dc6…ab558e`](https://stellar.expert/explorer/testnet/tx/fef37dc647cc00e07d5f676b53252e7d42075793640189db99a83d9c11ab558e)). The attack refusals are evaluated by live Soroban RPC simulation and are labelled that way in the UI.
+- **Verify the audit chain:** the browser recomputes the SHA-256 journal chain from contract events and matched Soroban's `journal_head` byte-for-byte (`531c8ab7…7df0d554`, journal #5).
+- **Export the Finance audit pack:** `crewcard-reconciliation.csv` for Xero / QuickBooks and `crewcard-audit-pack.json`.
+
+## How CrewCard differs
+| | Multisig on every payout | AI-agent spend guards | CrewCard |
+|---|---|---|---|
+| Who it is for | Treasury signers | Autonomous agents | Human finance and ops teams paying B2B contractors and field suppliers |
+| Routine payouts | Wait for the signer threshold | Pay within limits | Tier 1 settles instantly |
+| Stopping a bad payout after request | Only before signing | An allowed payment is final | Tier 2 optimistic veto window before any XLM leaves |
+| Audit | Signer records | Varies | Receipt SHA-256 anchored on-chain, independently recomputed journal chain, CSV / JSON audit pack |
+
 ## Why Stellar Protocol 30
 - Protocol 30 Soroban provides host-level `secp256r1_verify`, so passkey (P-256/WebAuthn) signatures can be verified on-chain.
 - Stellar Asset Contract transfers settle in seconds for a fraction of a cent, which suits frequent cross-border contractor payouts.
@@ -38,7 +52,7 @@ Every request, veto and claim is appended to a SHA-256 disbursement journal chai
 - Tier 2 queued (90 XLM): https://stellar.expert/explorer/testnet/tx/1d11754c96b20717746065b754449d9f848134cc8a5e5ceb2fbb2e5f9581e474
 - Tier 2 Finance veto (90 XLM, 0 XLM left): https://stellar.expert/explorer/testnet/tx/c040335d74e289885bfb053a8414225d312d7937cacf2427a242f52c87f26e84
 - Tier 3 refusals (simulation): `#10 PayeeNotApproved`, `#11 ExceedsVetoCap`
-- 16/16 Rust contract tests and 12/12 web tests pass.
+- 16/16 Rust contract tests and 24/24 web tests pass.
 
 ## Links
 - **GitHub repo:** `[PENDING — awaiting Logan's approval to publish]`

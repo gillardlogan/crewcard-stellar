@@ -339,6 +339,8 @@ export async function executeRequestPayout(
     note: string;
     authLabel: string;
     signaturePreview: string;
+    /** Optional exact invoice_hash (hex), such as the SHA-256 of an uploaded receipt/PO. */
+    invoiceHashOverride?: string;
   }
 ): Promise<PayoutOutcome> {
   const policy = state.policies[params.policyId];
@@ -394,7 +396,7 @@ export async function executeRequestPayout(
     );
   }
 
-  const invoiceHash = await sha256Hex(params.invoiceRef.trim() || "INV-UNTITLED");
+  const invoiceHash = params.invoiceHashOverride || (await sha256Hex(params.invoiceRef.trim() || "INV-UNTITLED"));
   const payeeName =
     DEMO_PAYEES.find((p) => p.address === params.payee)?.name ?? shortAddr(params.payee);
 

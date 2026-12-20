@@ -36,6 +36,13 @@ import {
   EXPLORER_CONTRACT_BASE,
   LiveContractError,
   type LiveSession,
+  type P256Key,
+  computePasskeyPayloadHash,
+  generateBrowserP256Key,
+  probeExpectedFailure,
+  sha256,
+  signDigestLowS,
+  verifyDigestLowS,
   arg,
   buildSignedPasskeyCall,
   hex as bytesToHex,
@@ -51,6 +58,28 @@ import {
 import { xdr } from "@stellar/stellar-sdk";
 
 import { type AppMode } from "./modes";
+import {
+  ATTACKS,
+  RECEIPT_PRESETS,
+  type AnchoredReceipt,
+  type AttackId,
+  type AttackResult,
+  type ChainVerification,
+  type AuditRow,
+  type OnChainJournalEntry,
+  attackMatched,
+  buildAuditPackJson,
+  buildReconciliationCsv,
+  describeSorobanError,
+  fetchOnChainJournal,
+  flipSignatureByte,
+  readJournalHead,
+  sha256BytesHex,
+  verifyJournalChain,
+  verifySimulationChain,
+} from "./audit.ts";
+import { renderAttackPanel, renderAuditPanel, renderCompareStrip, renderReceiptPanel, type PanelsView } from "./panels.ts";
+import { fromHex } from "./livechain";
 
 interface ComposerForm {
   policyId: string;
@@ -73,6 +102,520 @@ interface BannerState {
 const COPY_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
 const CHECK_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
 const LOGO_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>`;
+
+// ===================== Win-Upgrade: receipt anchoring, adversarial challenge, audit pack =====================
+
+let anchored: AnchoredReceipt | null = null;
+let anchorNote = "";
+const receiptLabels: Record<string, string> = {};
+const anchoredReceipts: AnchoredReceipt[] = [];
+let attackResults: Partial<Record<AttackId, AttackResult>> = {};
+let attackRunning: AttackId | "all" | null = null;
+let verification: ChainVerification | null = null;
+let lastVerifiedEntries: OnChainJournalEntry[] = [];
+let verifying = false;
+let exportNote = "";
+let simKey: P256Key | null = null;
+const simSpentNonces: Record<string, number[]> = {};
+const simSignedByNonce: Record<string, { nonce: number; sig: Uint8Array; digest: Uint8Array }> = {};
+
+function resetUpgradeState(): void {
+  attackResults = {};
+  attackRunning = null;
+  verification = null;
+  lastVerifiedEntries = [];
+  exportNote = "";
+}
+
+function panelsView(): PanelsView {
+  return {
+    live: isLive(),
+    sessionReady: Boolean(liveSession),
+    busy: liveBusy || liveLaunching || attackRunning !== null || verifying,
+    anchored,
+    anchorNote,
+    attacks: attackResults,
+    attackRunning,
+    verification,
+    verifying,
+    exportNote,
+    esc: escapeHtml,
+    shortHash,
+    explorerTx: (h: string) => EXPLORER_TX_BASE + h,
+  };
+}
+
+function anchoredOverrideBytes(): Uint8Array | undefined {
+  return anchored ? fromHex(anchored.sha256) : undefined;
+}
+
+async function anchorBytes(bytes: Uint8Array, label: string, filename: string, source: "file" | "preset"): Promise<void> {
+  const digest = await sha256BytesHex(bytes);
+  anchored = { label, filename, sizeBytes: bytes.length, sha256: digest, source };
+  receiptLabels[digest] = label;
+  if (!anchoredReceipts.some((r) => r.sha256 === digest)) anchoredReceipts.push(anchored);
+  anchorNote = "";
+  invoiceHashPreview = digest;
+  render();
+}
+
+async function anchorPreset(id: string): Promise<void> {
+  const p = RECEIPT_PRESETS.find((x) => x.id === id);
+  if (!p) return;
+  form.policyId = p.policyId;
+  form.payee = p.payeeKind === "contractor" ? DEMO_PAYEES[0].address : DEMO_PAYEES[1].address;
+  form.amountXlm = p.amountXlm;
+  form.invoiceRef = p.label;
+  form.note = p.note;
+  await anchorBytes(new TextEncoder().encode(p.body), p.label, p.filename, "preset");
+}
+
+async function anchorFile(file: File): Promise<void> {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  form.invoiceRef = file.name;
+  await anchorBytes(buf, file.name, file.name, "file");
+}
+
+function downloadText(filename: string, text: string, mime: string): void {
+  const blob = new Blob([text], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function xlmPlain(v: bigint): string {
+  return formatXlm(v).replace(/ XLM$/, "");
+}
+
+// ---------- Live helpers ----------
+
+async function liveTreasuryHeld(ls: LiveSession): Promise<bigint> {
+  const s = await readSummaryReadOnly(ls.contractId, ls.admin.publicKey());
+  return s ? s.held : (ls.state?.held ?? 0n);
+}
+
+interface LiveSigned {
+  args: xdr.ScVal[];
+  signature: Uint8Array;
+  nonce: number;
+}
+
+async function liveSignRaw(ls: LiveSession, policyId: string, payee: string, amount: bigint, nonce: number, note: string): Promise<LiveSigned> {
+  const invoiceHash = await sha256(new TextEncoder().encode("ATTACK-" + note));
+  const digest = await computePasskeyPayloadHash({ contractId: ls.contractId, policyId, payee, amount, invoiceHash, nonce, note });
+  const signature = signDigestLowS(ls.passkey.privateKey, digest);
+  return {
+    nonce,
+    signature,
+    args: [
+      arg.symbol(policyId),
+      arg.address(payee),
+      arg.i128(amount),
+      arg.bytes(invoiceHash),
+      arg.string(note),
+      arg.u64(nonce),
+      arg.bytes(signature),
+      arg.bytes(new Uint8Array()),
+      arg.bytes(new Uint8Array()),
+    ],
+  };
+}
+
+function withSignature(args: xdr.ScVal[], sig: Uint8Array): xdr.ScVal[] {
+  const copy = [...args];
+  copy[6] = arg.bytes(sig);
+  return copy;
+}
+
+async function liveSetFrozen(ls: LiveSession, pid: string, frozen: boolean): Promise<{ hash: string; ledger: number }> {
+  const out = await invokeLive(ls.admin, ls.contractId, "set_frozen", [arg.symbol(pid), xdr.ScVal.scvBool(frozen)]);
+  liveRecord(frozen ? "set_frozen(true)" : "set_frozen(false)", "set_frozen", out.hash, out.ledger);
+  return { hash: out.hash, ledger: out.ledger };
+}
+
+/** Make sure ops_b2b has spent at least one passkey nonce so a replay is possible. */
+async function liveEnsureSpentNonce(ls: LiveSession): Promise<{ nonce: number; setupTx?: string }> {
+  await refreshSession(ls);
+  const cur = ls.state?.policies.ops_b2b?.passkeyNonce ?? 0;
+  if (cur > 0) return { nonce: cur - 1 };
+  const payee = ls.contractor.publicKey();
+  const signed = await liveSignRaw(ls, "ops_b2b", payee, xlmToStroops(1), 0, "replay-setup");
+  const out = await invokeLive(ls.admin, ls.contractId, "request_payout_passkey", signed.args);
+  liveRecord("request_payout_passkey (1 XLM, replay setup)", "request_payout_passkey", out.hash, out.ledger);
+  const rv = (out.returnValue ?? {}) as Record<string, unknown>;
+  await refreshSession(ls);
+  liveJournalPush("InstantPaid", Number(bigOf(rv.journal_seq)), 0, "ops_b2b", payee, xlmToStroops(1), "", "Browser P-256 Key (secp256r1) · verified on-chain", out.ledger, hexOf(rv.journal_head), out.hash);
+  return { nonce: 0, setupTx: out.hash };
+}
+
+async function runLiveAttack(id: AttackId): Promise<AttackResult> {
+  const def = ATTACKS.find((a) => a.id === id)!;
+  const ls = liveSession!;
+  const X = (n: number) => xlmToStroops(n);
+  await refreshSession(ls);
+  const before = await liveTreasuryHeld(ls);
+  const extraTxs: { label: string; hash: string }[] = [];
+  let args: xdr.ScVal[];
+  let detail = "";
+  const nonceNow = ls.state?.policies.ops_b2b?.passkeyNonce ?? 0;
+  const contractor = ls.contractor.publicKey();
+
+  if (id === "forged") {
+    const s = await liveSignRaw(ls, "ops_b2b", contractor, X(5), nonceNow, "forged-signature");
+    args = withSignature(s.args, flipSignatureByte(s.signature));
+    detail = "Signed a 5 XLM Tier 1 payout with the session P-256 key, flipped byte 10 of the 64-byte signature, and sent it to request_payout_passkey.";
+  } else if (id === "replay") {
+    const spent = await liveEnsureSpentNonce(ls);
+    if (spent.setupTx) extraTxs.push({ label: "Setup: 1 XLM payout that spent nonce 0", hash: spent.setupTx });
+    const s = await liveSignRaw(ls, "ops_b2b", contractor, X(5), spent.nonce, "replay");
+    args = s.args;
+    detail = "Re-signed a valid payout using already-spent nonce " + spent.nonce + " and sent it to request_payout_passkey." + (spent.setupTx ? " No payout had used a nonce yet, so a 1 XLM setup payout was sent first to spend nonce 0." : "");
+  } else if (id === "rogue") {
+    await refreshSession(ls);
+    const n = ls.state?.policies.ops_b2b?.passkeyNonce ?? 0;
+    const s = await liveSignRaw(ls, "ops_b2b", ls.stranger.publicKey(), X(10), n, "rogue-payee");
+    args = s.args;
+    detail = "Signed a 10 XLM payout to an unapproved wallet with the correct key and nonce.";
+  } else if (id === "cap") {
+    await refreshSession(ls);
+    const n = ls.state?.policies.ops_b2b?.passkeyNonce ?? 0;
+    const s = await liveSignRaw(ls, "ops_b2b", contractor, X(250), n, "over-cap");
+    args = s.args;
+    detail = "Signed a 250 XLM payout to the approved contractor, above the 200 XLM veto cap.";
+  } else {
+    const f = await liveSetFrozen(ls, "ops_b2b", true);
+    extraTxs.push({ label: "set_frozen(true) tx", hash: f.hash });
+    await refreshSession(ls);
+    const n = ls.state?.policies.ops_b2b?.passkeyNonce ?? 0;
+    const s = await liveSignRaw(ls, "ops_b2b", contractor, X(5), n, "frozen");
+    args = s.args;
+    detail = "Finance froze ops_b2b with a real set_frozen(true) transaction (ledger #" + f.ledger.toLocaleString() + "), then a valid 5 XLM Tier 1 payout was attempted.";
+  }
+
+  const probe = await probeExpectedFailure(ls.admin, ls.contractId, "request_payout_passkey", args);
+
+  if (id === "frozen") {
+    try {
+      const u = await liveSetFrozen(ls, "ops_b2b", false);
+      extraTxs.push({ label: "set_frozen(false) tx", hash: u.hash });
+      detail += " ops_b2b was then unfrozen on-chain (ledger #" + u.ledger.toLocaleString() + ").";
+    } catch (e) {
+      detail += " Unfreeze failed: " + (e instanceof Error ? e.message.slice(0, 120) : String(e));
+    }
+  }
+
+  await refreshSession(ls);
+  const after = await liveTreasuryHeld(ls);
+  const desc = describeSorobanError(probe.raw);
+  const matched = probe.refused && attackMatched(def, probe.code, probe.raw);
+  let outcome = desc.label;
+  if (def.expectedCode === null && probe.code === null && probe.refused) {
+    outcome = "Soroban host trap · secp256r1_verify rejected the forged signature";
+  }
+  if (probe.submitted && probe.txStatus) detail += " Ledger result: " + probe.txStatus + ".";
+  return {
+    id,
+    blocked: matched && before === after,
+    outcome: probe.refused ? outcome : "NOT REFUSED",
+    code: probe.code,
+    detail: detail + (def.expectedCode === null && probe.code === null ? " Raw RPC diagnostic: " + desc.label : ""),
+    proof: probe.submitted && probe.hash ? "submitted-failed-tx" : "rpc-simulation",
+    txHash: probe.submitted ? probe.hash : undefined,
+    ledger: probe.ledger,
+    extraTxs,
+    treasuryBefore: formatXlm(before),
+    treasuryAfter: formatXlm(after),
+    mode: "live",
+  };
+}
+
+// ---------- Simulation helpers (real P-256 in the browser, simulation policy checks) ----------
+
+async function simEnsureKey(): Promise<P256Key> {
+  if (!simKey) simKey = await generateBrowserP256Key();
+  return simKey;
+}
+
+async function simDigest(policyId: string, payee: string, amount: bigint, nonce: number): Promise<Uint8Array> {
+  return computePasskeyPayloadHash({ contractId: CONTRACT_ID, policyId, payee, amount, invoiceHash: new Uint8Array(32), nonce, note: "attack" });
+}
+
+async function runSimAttack(id: AttackId): Promise<AttackResult> {
+  const def = ATTACKS.find((a) => a.id === id)!;
+  const key = await simEnsureKey();
+  const before = state.heldBalance;
+  const X = (n: number) => xlmToStroops(n);
+  const pol = state.policies.ops_b2b;
+  let outcome = "";
+  let code: number | null = null;
+  let blocked = false;
+  let detail = "";
+  let beforeAttack = before;
+  const extraTxs: { label: string; hash: string }[] = [];
+
+  const policyCheck = async (payee: string, amount: bigint): Promise<{ refused: boolean; code: number | null; label: string }> => {
+    const snap = structuredClone(state);
+    try {
+      await executeRequestPayout(snap, { policyId: "ops_b2b", payee, amount, invoiceRef: "ATTACK", note: "attack", authLabel: "P-256 Key (Simulation)", signaturePreview: "" });
+      return { refused: false, code: null, label: "NOT REFUSED" };
+    } catch (e) {
+      if (e instanceof ContractError) return { refused: true, code: e.code, label: e.hostErrorLabel };
+      throw e;
+    }
+  };
+
+  if (id === "forged") {
+    const d = await simDigest("ops_b2b", DEMO_PAYEES[0].address, X(5), pol.passkeyNonce);
+    const good = signDigestLowS(key.privateKey, d);
+    const bad = flipSignatureByte(good);
+    const okGood = verifyDigestLowS(key.publicKeyUncompressed, d, good);
+    const okBad = verifyDigestLowS(key.publicKeyUncompressed, d, bad);
+    blocked = okGood && !okBad;
+    outcome = "secp256r1 signature invalid after 1-byte flip (checked with the real P-256 verifier in this browser)";
+    detail = "The valid signature verifies; the same signature with byte 10 flipped does not. On Stellar Testnet this check is Soroban's secp256r1_verify host function.";
+  } else if (id === "replay") {
+    let spent = simSpentNonces.ops_b2b ?? [];
+    if (spent.length === 0 && state.policies.ops_b2b.passkeyNonce > 0) spent = [state.policies.ops_b2b.passkeyNonce - 1];
+    if (spent.length === 0) {
+      await executeRequestPayout(state, { policyId: "ops_b2b", payee: DEMO_PAYEES[0].address, amount: X(1), invoiceRef: "REPLAY-SETUP", note: "replay setup", authLabel: "P-256 Key (Simulation)", signaturePreview: "" });
+      pol.passkeyNonce = Math.max(pol.passkeyNonce, 1);
+      spent = [0];
+      simSpentNonces.ops_b2b = spent;
+      detail = "No nonce had been used yet, so a 1 XLM setup payout spent nonce 0 first. ";
+    }
+    beforeAttack = state.heldBalance;
+    const stale = spent[spent.length - 1];
+    const refused = stale < state.policies.ops_b2b.passkeyNonce;
+    blocked = refused;
+    code = refused ? 17 : null;
+    outcome = refused ? "HostError: Error(Contract, #17) · InvalidNonce" : "NOT REFUSED";
+    detail += "Re-using spent nonce " + stale + " while the policy nonce is " + state.policies.ops_b2b.passkeyNonce + ". The simulation mirrors the contract's nonce check.";
+  } else {
+    let res: { refused: boolean; code: number | null; label: string };
+    if (id === "rogue") {
+      res = await policyCheck(DEMO_PAYEES[2].address, X(10));
+      detail = "10 XLM payout to an unapproved wallet, checked by the simulation mirror of the contract rules.";
+    } else if (id === "cap") {
+      res = await policyCheck(DEMO_PAYEES[0].address, X(250));
+      detail = "250 XLM payout, above the 200 XLM veto cap, checked by the simulation mirror.";
+    } else {
+      setPolicyFrozen(state, "ops_b2b", true);
+      res = await policyCheck(DEMO_PAYEES[0].address, X(5));
+      setPolicyFrozen(state, "ops_b2b", false);
+      detail = "ops_b2b frozen in the simulation, valid 5 XLM payout attempted, then unfrozen.";
+    }
+    blocked = res.refused && res.code === def.expectedCode;
+    code = res.code;
+    outcome = res.label;
+  }
+  const after = state.heldBalance;
+  if (id === "replay") {
+    // setup payout legitimately paid 1 XLM; compare against post-setup balance
+  }
+  return {
+    id,
+    blocked: blocked && (id === "replay" ? beforeAttack === after : before === after),
+    outcome,
+    code,
+    detail,
+    proof: "local-simulation",
+    extraTxs,
+    treasuryBefore: formatXlm(id === "replay" ? beforeAttack : before),
+    treasuryAfter: formatXlm(after),
+    mode: "simulation",
+  };
+}
+
+async function runAttack(id: AttackId): Promise<void> {
+  if (attackRunning) return;
+  if (isLive() && liveNeedsSession()) return;
+  attackRunning = id;
+  if (isLive()) liveBusy = true;
+  render();
+  try {
+    attackResults[id] = isLive() ? await runLiveAttack(id) : await runSimAttack(id);
+  } catch (e) {
+    const def = ATTACKS.find((a) => a.id === id)!;
+    attackResults[id] = {
+      id, blocked: false, outcome: "Attack run failed", code: null,
+      detail: e instanceof Error ? e.message.slice(0, 240) : String(e),
+      proof: isLive() ? "rpc-simulation" : "local-simulation",
+      treasuryBefore: "?", treasuryAfter: "?", mode: isLive() ? "live" : "simulation",
+    };
+    void def;
+  } finally {
+    attackRunning = null;
+    liveBusy = false;
+    render();
+  }
+}
+
+async function runAllAttacks(): Promise<void> {
+  if (attackRunning) return;
+  if (isLive() && liveNeedsSession()) return;
+  attackRunning = "all";
+  if (isLive()) liveBusy = true;
+  render();
+  for (const a of ATTACKS) {
+    try {
+      attackResults[a.id] = isLive() ? await runLiveAttack(a.id) : await runSimAttack(a.id);
+    } catch (e) {
+      attackResults[a.id] = {
+        id: a.id, blocked: false, outcome: "Attack run failed", code: null,
+        detail: e instanceof Error ? e.message.slice(0, 240) : String(e),
+        proof: isLive() ? "rpc-simulation" : "local-simulation",
+        treasuryBefore: "?", treasuryAfter: "?", mode: isLive() ? "live" : "simulation",
+      };
+    }
+    render();
+  }
+  attackRunning = null;
+  liveBusy = false;
+  render();
+}
+
+// ---------- Verification ----------
+
+async function verifyChain(): Promise<void> {
+  if (verifying) return;
+  if (isLive() && liveNeedsSession()) return;
+  verifying = true;
+  render();
+  try {
+    if (isLive() && liveSession) {
+      const ls = liveSession;
+      const head = await readJournalHead(ls.admin.publicKey(), ls.contractId);
+      const entries = await fetchOnChainJournal(ls.contractId, Math.max(1, ls.deployLedger - 1), XLM_SAC_ID);
+      lastVerifiedEntries = entries;
+      verification = head ? await verifyJournalChain(entries, head) : null;
+      if (!head) anchorNote = "";
+    } else {
+      verification = await verifySimulationChain(state.journal, state.journalHead, state.journalSeq);
+    }
+  } catch (e) {
+    verification = {
+      ok: false, steps: [], recomputedHead: "", recordedSeq: 0, recordedHead: "", entriesSeen: 0,
+      reason: "Verification could not complete: " + (e instanceof Error ? e.message.slice(0, 200) : String(e)),
+    };
+  } finally {
+    verifying = false;
+    render();
+  }
+}
+
+// ---------- Export ----------
+
+function tierFor(action: string): string {
+  return action === "InstantPaid" ? "Tier 1 · Instant" : "Tier 2 · Optimistic Veto Window";
+}
+
+function auditRows(): { rows: AuditRow[]; cid: string } {
+  const rows: AuditRow[] = [];
+  if (isLive() && liveSession) {
+    const ls = liveSession;
+    const entries = lastVerifiedEntries.length ? lastVerifiedEntries : [];
+    if (entries.length) {
+      for (const e of entries) {
+        rows.push({
+          ledger: e.ledger, contractId: ls.contractId, policy: e.policyId, payee: e.payee,
+          tier: tierFor(e.action), status: e.action, amountXlm: xlmPlain(e.amount),
+          receiptLabel: receiptLabels[e.invoiceHash] ?? "", receiptSha256: e.invoiceHash,
+          txHash: e.txHash, explorerUrl: EXPLORER_TX_BASE + e.txHash,
+        });
+      }
+    } else {
+      for (const j of ls.journal) {
+        rows.push({
+          ledger: j.ledger, contractId: ls.contractId, policy: j.policyId, payee: j.payee,
+          tier: tierFor(j.action), status: j.action, amountXlm: xlmPlain(j.amount),
+          receiptLabel: receiptLabels[j.invoiceHash] ?? "", receiptSha256: j.invoiceHash,
+          txHash: j.txHash, explorerUrl: j.txHash ? EXPLORER_TX_BASE + j.txHash : "",
+        });
+      }
+    }
+    return { rows, cid: ls.contractId };
+  }
+  for (const j of [...state.journal].sort((a, b) => a.seq - b.seq)) {
+    rows.push({
+      ledger: j.ledger, contractId: CONTRACT_ID + " (simulation)", policy: j.policyId, payee: j.payeeName,
+      tier: tierFor(j.action), status: j.action, amountXlm: xlmPlain(j.amount),
+      receiptLabel: receiptLabels[j.invoiceHash] ?? j.note, receiptSha256: j.invoiceHash,
+      txHash: "", explorerUrl: "",
+    });
+  }
+  return { rows, cid: CONTRACT_ID };
+}
+
+async function exportCsv(): Promise<void> {
+  if (isLive() && liveSession && lastVerifiedEntries.length === 0) await verifyChain();
+  const { rows } = auditRows();
+  downloadText("crewcard-reconciliation.csv", buildReconciliationCsv(rows), "text/csv;charset=utf-8");
+  exportNote = "Downloaded crewcard-reconciliation.csv (" + rows.length + " rows).";
+  render();
+}
+
+async function exportJson(): Promise<void> {
+  if (!verification) await verifyChain();
+  const { rows, cid } = auditRows();
+  const live = isLive() && liveSession;
+  const journal = live
+    ? { seq: verification?.recordedSeq ?? liveSession!.state?.journalSeq ?? 0, head: verification?.recordedHead ?? liveSession!.state?.journalHead ?? "" }
+    : { seq: state.journalSeq, head: state.journalHead };
+  const json = buildAuditPackJson({
+    mode: live ? "live" : "simulation",
+    contractId: cid,
+    wasmSha256: WASM_SHA256,
+    journal,
+    verification,
+    transactions: live ? [...liveSession!.setupTxs, ...liveSession!.actionTxs].map((t) => ({ ...t, explorer: EXPLORER_TX_BASE + t.hash })) : [],
+    journalEntries: live ? (lastVerifiedEntries.length ? lastVerifiedEntries : liveSession!.journal) : state.journal,
+    receipts: anchoredReceipts,
+    attacks: ATTACKS.map((a) => attackResults[a.id]).filter((x): x is AttackResult => Boolean(x)),
+    rows,
+  });
+  downloadText("crewcard-audit-pack.json", json, "application/json");
+  exportNote = "Downloaded crewcard-audit-pack.json.";
+  render();
+}
+
+function bindUpgradeEvents(): void {
+  document.querySelectorAll<HTMLButtonElement>("[data-receipt-preset]").forEach((b) => {
+    b.addEventListener("click", () => void anchorPreset(b.dataset.receiptPreset ?? ""));
+  });
+  const input = document.getElementById("receipt-file") as HTMLInputElement | null;
+  input?.addEventListener("change", () => {
+    const f = input.files?.[0];
+    if (f) void anchorFile(f);
+  });
+  const dz = document.getElementById("receipt-dropzone");
+  dz?.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dz.classList.add("dragover");
+  });
+  dz?.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+  dz?.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dz.classList.remove("dragover");
+    const f = (e as DragEvent).dataTransfer?.files?.[0];
+    if (f) void anchorFile(f);
+  });
+  document.getElementById("btn-clear-receipt")?.addEventListener("click", () => {
+    anchored = null;
+    void refreshInvoiceHash().then(() => render());
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-attack]").forEach((b) => {
+    b.addEventListener("click", () => void runAttack(b.dataset.attack as AttackId));
+  });
+  document.getElementById("btn-run-all-attacks")?.addEventListener("click", () => void runAllAttacks());
+  document.getElementById("btn-verify-chain")?.addEventListener("click", () => void verifyChain());
+  document.getElementById("btn-export-csv")?.addEventListener("click", () => void exportCsv());
+  document.getElementById("btn-export-json")?.addEventListener("click", () => void exportJson());
+}
 
 let state: SandboxState = createInitialState();
 let form: ComposerForm = {
@@ -210,7 +753,7 @@ function escapeHtml(s: string): string {
 }
 
 async function refreshInvoiceHash(): Promise<void> {
-  invoiceHashPreview = await sha256Hex(form.invoiceRef.trim() || "INV-UNTITLED");
+  invoiceHashPreview = anchored ? anchored.sha256 : await sha256Hex(form.invoiceRef.trim() || "INV-UNTITLED");
   const el = document.getElementById("invoice-hash-preview");
   if (el) el.textContent = invoiceHashPreview;
 }
@@ -296,6 +839,8 @@ function render(): void {
             <a href="#rail">3-Tier Rail</a>
             <a href="#sandbox">${isLive() ? "Live Testnet Workspace" : "Simulation Sandbox"}</a>
             <a href="#journal">SHA-256 Journal</a>
+            <a href="#attacks">Break CrewCard</a>
+            <a href="#audit">Audit Pack</a>
             <a href="#testnet">Testnet Proof</a>
           </nav>
           <span class="pill pill-testnet"><span class="dot"></span>Stellar Testnet Only</span>
@@ -640,6 +1185,14 @@ function render(): void {
         </div>
       </section>
 
+      ${renderReceiptPanel(panelsView())}
+
+      ${renderAttackPanel(panelsView())}
+
+      ${renderAuditPanel(panelsView())}
+
+      ${renderCompareStrip()}
+
       <section class="section" id="testnet">
         <div class="section-head">
           <div>
@@ -773,6 +1326,7 @@ function render(): void {
   `;
 
   bindEvents();
+  bindUpgradeEvents();
 }
 
 async function submitPayout(): Promise<void> {
@@ -797,6 +1351,7 @@ async function submitPayout(): Promise<void> {
       note: form.note,
       authLabel,
       signaturePreview: sigPreview,
+      invoiceHashOverride: anchored?.sha256,
     });
 
     if (outcome.tier === 1) {
@@ -840,6 +1395,7 @@ function bindEvents(): void {
       return;
     }
     state = createInitialState();
+    resetUpgradeState();
     banner = {
       kind: "ok",
       title: "Sandbox reset",
@@ -865,6 +1421,12 @@ function bindEvents(): void {
 
   document.getElementById("inp-invoice")?.addEventListener("input", (e) => {
     form.invoiceRef = (e.target as HTMLInputElement).value;
+    if (anchored) {
+      anchored = null;
+      anchorNote = "Anchored receipt cleared because the invoice reference was edited.";
+      render();
+      return;
+    }
     void refreshInvoiceHash();
   });
 
@@ -894,6 +1456,11 @@ function bindEvents(): void {
   document.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const p = btn.dataset.preset;
+      // A judge preset carries its own invoice reference, so drop any anchored receipt first.
+      if (anchored) {
+        anchored = null;
+        anchorNote = "";
+      }
       if (p === "t1") {
         form = {
           ...form,
@@ -1072,7 +1639,7 @@ function bindEvents(): void {
 }
 
 async function boot(): Promise<void> {
-  invoiceHashPreview = await sha256Hex(form.invoiceRef);
+  invoiceHashPreview = anchored ? anchored.sha256 : await sha256Hex(form.invoiceRef);
   render();
 
   const status = await fetchLiveTestnetStatus();
@@ -1144,6 +1711,7 @@ async function liveLaunch(): Promise<void> {
   liveSteps = [];
   banner = null;
   liveSession = null;
+  resetUpgradeState();
   for (const k of Object.keys(liveTxBySeq)) delete liveTxBySeq[Number(k)];
   for (const k of Object.keys(livePendingTx)) delete livePendingTx[Number(k)];
   render();
@@ -1195,7 +1763,9 @@ async function liveSubmitPayout(): Promise<void> {
       amount,
       invoiceRef: form.invoiceRef,
       note: form.note,
+      invoiceHashOverride: anchoredOverrideBytes(),
     });
+    const anchoredAtSubmit = anchored;
     const out = await invokeLive(ls.admin, ls.contractId, "request_payout_passkey", signed.args);
     const rv = (out.returnValue ?? {}) as Record<string, unknown>;
     const tier = Number(rv.tier ?? 0);
@@ -1210,9 +1780,10 @@ async function liveSubmitPayout(): Promise<void> {
         kind: "ok",
         title: `Tier 1 Instant Settled On-Chain · ${formatXlm(amount)}`,
         detail: `Real request_payout_passkey transaction confirmed in ledger #${out.ledger.toLocaleString()}. The P-256 signature (low-S: ${signed.lowS ? "yes" : "no"}) was verified on-chain by Soroban secp256r1_verify. Journal #${seq}.`,
-        code: `payload_hash=${shortHash(signed.payloadHash)} · sig=${signed.signature.slice(0, 16)}… · nonce=${signed.nonce}`,
+        code: `invoice_hash=${signed.invoiceHash} · payload_hash=${shortHash(signed.payloadHash)} · sig=${signed.signature.slice(0, 16)}… · nonce=${signed.nonce}`,
         txs: [{ label: "Stellar Expert tx", hash: out.hash }],
       };
+      if (anchoredAtSubmit) banner.detail += ` Receipt anchored: ${anchoredAtSubmit.label} (SHA-256 committed as invoice_hash).`;
     } else {
       liveJournalPush("PendingQueued", seq, did, form.policyId, payee, amount, signed.invoiceHash, auth, out.ledger, head, out.hash);
       livePendingTx[did] = { request: out.hash, auth };
@@ -1223,6 +1794,7 @@ async function liveSubmitPayout(): Promise<void> {
         code: `payload_hash=${shortHash(signed.payloadHash)} · sig=${signed.signature.slice(0, 16)}… · nonce=${signed.nonce}`,
         txs: [{ label: "Queue tx", hash: out.hash }],
       };
+      if (anchoredAtSubmit) banner.detail += ` Receipt anchored: ${anchoredAtSubmit.label} (SHA-256 committed as invoice_hash).`;
     }
   } catch (err) {
     if (err instanceof LiveContractError && err.simulated) {
@@ -1369,5 +1941,9 @@ async function liveRefreshLedger(): Promise<void> {
         setupTxs: liveSession.setupTxs,
         actionTxs: liveSession.actionTxs,
         state: liveSession.state,
+        attacks: attackResults,
+        verification,
+        anchored,
       }
     : null;
+

@@ -346,6 +346,50 @@ export async function invokeLive(source: Keypair, contractId: string, fn: string
   return submit(source, prepared);
 }
 
+export interface FailureProbe {
+  refused: boolean;
+  raw: string;
+  code: number | null;
+  submitted: boolean;
+  hash?: string;
+  ledger?: number;
+  txStatus?: string;
+}
+
+/**
+ * Adversarial probe: simulate a call that is expected to be refused. When Soroban RPC simulation
+ * reports the refusal, the (failing) transaction is still signed and submitted so the refusal is
+ * recorded on the Testnet ledger and can be opened on Stellar Expert. If the network refuses to
+ * include it, the result falls back to the RPC simulation error (submitted = false).
+ */
+export async function probeExpectedFailure(source: Keypair, contractId: string, fn: string, args: xdr.ScVal[]): Promise<FailureProbe> {
+  const tx = await buildTx(source, Operation.invokeContractFunction({ contract: contractId, function: fn, args }));
+  const sim = await server.simulateTransaction(tx);
+  if (!rpc.Api.isSimulationError(sim)) {
+    return { refused: false, raw: "Soroban simulation accepted this call (attack NOT blocked)", code: null, submitted: false };
+  }
+  const raw = sim.error;
+  const code = parseContractError(raw);
+  try {
+    tx.sign(source);
+    const sent = await server.sendTransaction(tx);
+    if (sent.status === "ERROR") return { refused: true, raw, code, submitted: false };
+    const final = await server.pollTransaction(sent.hash, { attempts: 30 });
+    if (final.status === rpc.Api.GetTransactionStatus.NOT_FOUND) return { refused: true, raw, code, submitted: false, hash: sent.hash };
+    return {
+      refused: final.status !== rpc.Api.GetTransactionStatus.SUCCESS,
+      raw,
+      code,
+      submitted: true,
+      hash: sent.hash,
+      ledger: final.ledger,
+      txStatus: String(final.status),
+    };
+  } catch {
+    return { refused: true, raw, code, submitted: false };
+  }
+}
+
 /** Read-only simulation of a contract call (never submitted). */
 export async function simulateLive(sourcePub: string, contractId: string, fn: string, args: xdr.ScVal[]): Promise<{ ok: boolean; value?: unknown; error?: string; code?: number | null }> {
   const acct = await server.getAccount(sourcePub);
@@ -606,6 +650,8 @@ export interface PasskeyRequest {
   amount: bigint;
   invoiceRef: string;
   note: string;
+  /** Optional exact 32-byte invoice_hash (e.g. SHA-256 of an uploaded receipt/PO file). */
+  invoiceHashOverride?: Uint8Array;
 }
 
 export interface SignedPasskeyCall {
@@ -621,7 +667,9 @@ export interface SignedPasskeyCall {
 export async function buildSignedPasskeyCall(session: LiveSession, req: PasskeyRequest): Promise<SignedPasskeyCall> {
   const policy = session.state?.policies[req.policyId];
   const nonce = policy ? policy.passkeyNonce : 0;
-  const invoiceHash = await sha256(new TextEncoder().encode(req.invoiceRef.trim() || "INV-UNTITLED"));
+  const invoiceHash = req.invoiceHashOverride
+    ? new Uint8Array(req.invoiceHashOverride)
+    : await sha256(new TextEncoder().encode(req.invoiceRef.trim() || "INV-UNTITLED"));
   const payload = await computePasskeyPayloadHash({
     contractId: session.contractId,
     policyId: req.policyId,

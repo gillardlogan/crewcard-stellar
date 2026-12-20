@@ -108,3 +108,76 @@ Final live state (RPC read): held 340 XLM, reserved 0, disbursed 160 XLM, journa
 Both runs: 0 console errors, 0 page errors, 0 horizontal overflow.
 
 **Honest scope:** these are real browser-generated P-256 keys (Web Crypto), labelled `Browser P-256 Key (secp256r1)` in the UI. They are not OS/platform WebAuthn authenticator prompts; the WebAuthn assertion path remains covered by the Rust test `test_tier1_passkey_webauthn_full_assertion`.
+
+
+## 6. Win-Upgrade Pass 1 — Receipt Anchoring, Adversarial Challenge, Journal Verifier (21 Dec 2026, NZDT)
+
+Produced by headless Playwright runs of the built web app (web/dist) in **Live Stellar Testnet** mode at 1280×720 and 390×844, around 09:19–09:23 NZDT. Each run: launch live session → anchor the sample receipt *Concrete Delivery #PO-4418* → Tier 1 payout with that receipt hash → Tier 2 queue → veto → Tier 2 queue → auto-claim → **Run All 5 Attacks** → **Verify On-Chain Audit Hash** → export CSV and JSON.
+
+### Session contracts (fresh instances of the unchanged WASM a26d3760…8a3964)
+
+| Run | Session contract |
+|---|---|
+| Desktop 1280×720 | [CAV6YEVDDZEN3R363DKSYRDPWQC3HZCFDBWEE4JAM7XOL4ROSNXIEFYA](https://stellar.expert/explorer/testnet/contract/CAV6YEVDDZEN3R363DKSYRDPWQC3HZCFDBWEE4JAM7XOL4ROSNXIEFYA) |
+| Mobile 390×844 | [CAJQWVJAI3F6ULNBTGTVOHK4X35MIYBPVQQ2LKGVEJUTS6FBDPGXHXXK](https://stellar.expert/explorer/testnet/contract/CAJQWVJAI3F6ULNBTGTVOHK4X35MIYBPVQQ2LKGVEJUTS6FBDPGXHXXK) |
+
+### Receipt anchoring
+
+The sample document PO-4418-concrete-delivery.txt (171 bytes) hashes in the browser to 73104e64259b47d9028f5e673be75e6d57227d2465c11067d5e388cc5eed72ff. The Tier 1 banner showed exactly that value as invoice_hash, and the exported CSV lists the same receipt SHA-256 against the Tier 1 transaction. Anyone can recompute it from the preset text in web/src/audit.ts.
+
+### Desktop run transactions
+
+| Action | Ledger | Transaction |
+|---|---|---|
+| Deploy fresh CrewCard instance | 6,354,888 | [8abac4fd…df0fea](https://stellar.expert/explorer/testnet/tx/8abac4fd89de8cea43cd5c0621b514da72c000a7aef50eb51f2f58353adf0fea) |
+| init | 6,354,889 | [983501e0…494b57](https://stellar.expert/explorer/testnet/tx/983501e0b056f25a3dc41fdf26e4d1bdbcab11295130f0500516c02181494b57) |
+| deposit_treasury 500 XLM | 6,354,890 | [5b0f85b4…4d1fba](https://stellar.expert/explorer/testnet/tx/5b0f85b4c8ab2340c14f3eb8a190ff39f5542677f211d42989d400859e4d1fba) |
+| issue_policy ops_b2b (P-256 key) | 6,354,891 | [6b1d414d…a8b150](https://stellar.expert/explorer/testnet/tx/6b1d414d62e1708a367e1781ddb12df7fac2a06fac66fbaa3a84b0f279a8b150) |
+| issue_policy field_ops (P-256 key) | 6,354,892 | [147d37da…3810f1](https://stellar.expert/explorer/testnet/tx/147d37dad6b1d403903901ba7c86054a4e768cdcd388146ac02d43f0293810f1) |
+| Tier 1 · request_payout_passkey 40 XLM, invoice_hash = SHA-256 of Concrete Delivery #PO-4418 | 6,354,893 | [5bfc108d…9c192f](https://stellar.expert/explorer/testnet/tx/5bfc108da3b1f61e3f9012ac76ef689fee9af0db8f1b0d229e50a452539c192f) |
+| Tier 2 · request_payout_passkey 90 XLM → queued #1 | 6,354,894 | [9a32aeaf…a98b44](https://stellar.expert/explorer/testnet/tx/9a32aeaf0e07f778750d37ac06a2cfbb023c66e7a53093e6c67e968dcca98b44) |
+| Tier 2 · veto_payout #1 | 6,354,895 | [def2e089…7f5062](https://stellar.expert/explorer/testnet/tx/def2e08986e06a4be825b6d4a9a4bb5a0325f7e357950c62337430a3da7f5062) |
+| Tier 2 · request_payout_passkey 120 XLM → queued #2 | 6,354,896 | [617e7679…8fadb0](https://stellar.expert/explorer/testnet/tx/617e7679bb52388df8ba5f81f9340dadb53fb7ab1a94586f603a5f55688fadb0) |
+| Tier 2 · claim_payout #2 | 6,354,904 | [902321b3…c40c51](https://stellar.expert/explorer/testnet/tx/902321b37772940aa5db6af583e5d1d00ca2242f6335b306d2b3b9df25c40c51) |
+| set_frozen(true) ops_b2b (attack 5 setup) | 6,354,909 | [c6739de8…05647a](https://stellar.expert/explorer/testnet/tx/c6739de8ab5565b82a2786f025b364f78c02714e67f9e26469d85ea9b205647a) |
+| set_frozen(false) ops_b2b (attack 5 restore) | 6,354,910 | [fef37dc6…ab558e](https://stellar.expert/explorer/testnet/tx/fef37dc647cc00e07d5f676b53252e7d42075793640189db99a83d9c11ab558e) |
+
+### Mobile run transactions (key steps)
+
+| Action | Ledger | Transaction |
+|---|---|---|
+| Deploy fresh CrewCard instance | 6,354,857 | [a2cf204b…92194b](https://stellar.expert/explorer/testnet/tx/a2cf204be2db41263d3b9d1ebc2800b0f15ffc542912104f3205d73d1592194b) |
+| Tier 1 · request_payout_passkey 40 XLM, receipt-anchored | 6,354,863 | [8a5c05f2…436118](https://stellar.expert/explorer/testnet/tx/8a5c05f2020c0f2eec2e6cde867140ef36631ed69df5b55f65d438e9fb436118) |
+| Tier 2 · queue 90 XLM #1 | 6,354,864 | [654d25f7…2e5b36](https://stellar.expert/explorer/testnet/tx/654d25f782b238308140746164c038032685bccc705f815b42ea9c7b782e5b36) |
+| Tier 2 · veto_payout #1 | 6,354,865 | [ab9575e2…84a857](https://stellar.expert/explorer/testnet/tx/ab9575e2c8cf8b0242524ce33c0083667106edeced872c15c91ac2dc4684a857) |
+| Tier 2 · queue 120 XLM #2 | 6,354,866 | [a5288205…9c32af](https://stellar.expert/explorer/testnet/tx/a52882053139b5bed1bd53eb0903996cc2b62ce3fbb3decbd01b59baf49c32af) |
+| Tier 2 · claim_payout #2 | 6,354,874 | [394e651e…c58b07](https://stellar.expert/explorer/testnet/tx/394e651ee315c07a36eb0ea097d67cb66e19d88c9c92d6745265c85bc4c58b07) |
+| set_frozen(true) ops_b2b | 6,354,879 | [442137c7…c8bc82](https://stellar.expert/explorer/testnet/tx/442137c7900e7831f29ff5a19279bb052bcd32a36915b9f40c80da7dcac8bc82) |
+| set_frozen(false) ops_b2b | 6,354,880 | [0a5ef453…6fb7be](https://stellar.expert/explorer/testnet/tx/0a5ef4532ff753e43d49de7397a5987ae17ca6d0ff0d3c3880985df5216fb7be) |
+
+### Adversarial challenge — all 5 blocked in both runs
+
+| # | Attack | Observed refusal | Where it was evaluated | Treasury |
+|---|---|---|---|---|
+| 1 | Forged P-256 signature (1 byte flipped) | HostError: Error(Crypto, InvalidInput) — host trap raised by secp256r1_verify | Live Soroban RPC simulateTransaction on the session contract | 0 XLM left (held 340 XLM) |
+| 2 | Replay with already-spent nonce | HostError: Error(Contract, #17) · InvalidNonce | Live Soroban RPC simulateTransaction | 0 XLM left |
+| 3 | Rogue unapproved payee | HostError: Error(Contract, #10) · PayeeNotApproved | Live Soroban RPC simulateTransaction | 0 XLM left |
+| 4 | 250 XLM over the 200 XLM veto cap | HostError: Error(Contract, #11) · ExceedsVetoCap | Live Soroban RPC simulateTransaction | 0 XLM left |
+| 5 | Payout while ops_b2b frozen | HostError: Error(Contract, #5) · PolicyFrozen | Live Soroban RPC simulateTransaction; the freeze and unfreeze themselves are the on-chain set_frozen transactions listed above | 0 XLM left |
+
+**Honest scope:** the app tries to submit each refused attack so it would be recorded as a failed ledger transaction. In these runs Soroban RPC simulation refused each attack first and the transaction was not included in a ledger, so attacks 1–4 have no Stellar Expert link; the UI says so on each card ("not included in a ledger"). The refusals are real executions of the live contract by Soroban RPC, the same method used for the Tier 3 refusals in section 3.
+
+### Independent journal hash-chain verification
+
+The browser reads get_journal_head from Soroban RPC, fetches every journal event of the session contract with getEvents, and recomputes the chain with the exact append_journal() preimage from contracts/crewcard/src/lib.rs (domain tag crewcard:v2:journal, previous head, sequence, action byte, disbursement id, ledger, ledger close time, policy, payee, token, amount, invoice hash).
+
+| Run | journal_seq | On-chain journal_head | Recomputed in browser | Result |
+|---|---|---|---|---|
+| Desktop | 5 | 531c8ab7dd2f9fe8f44e3879b157bf8dc727f35e792993556a54d6df7df0d554 | identical | CHAIN VERIFIED — all 5 entries match byte-for-byte |
+| Mobile | 5 | 3b7f6f231a69c81042a2a25938b7fa2d0eca9ac47831ec5e0ce7564b71385b88 | identical | CHAIN VERIFIED — all 5 entries match byte-for-byte |
+
+### Audit pack export
+
+Both runs downloaded crewcard-reconciliation.csv (5 journal rows with ledger, contract, policy, payee, tier, status, amount in XLM, receipt label, receipt SHA-256, tx hash and Stellar Expert URL) and crewcard-audit-pack.json (contract, WASM hash, journal seq/head, verification result and steps, transactions, anchored receipts, and all 5 attack outcomes).
+
+Both runs: 0 console errors, 0 page errors, 0 horizontal overflow, 0 visible stroops strings.

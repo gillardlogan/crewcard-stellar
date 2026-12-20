@@ -53,6 +53,19 @@ Spending limits, allow-lists and freeze switches are common. CrewCard's differen
 | Plain spending-limit vault (incl. many agent spend guards) | No, within the limit | No — an allowed payment is final when made | Capped by the limit, but already-paid funds are gone |
 | **CrewCard** | Tier 1: no. Tier 2: no approval needed, only silence during the window | **Tier 2: yes** — Finance can veto while funds are escrowed, before any XLM leaves | Capped by tier limits, and Tier 2 payouts stay vetoable during the window; Tier 3 refuses anything above the hard cap |
 
+### Win-Upgrade Pass 1 (21 Dec 2026): try to break it, anchor receipts, verify the audit chain
+
+- **Receipt / PO anchoring.** Drop any receipt or purchase order, or pick a field-contractor sample (*Concrete Delivery #PO-4418*, *Crane Hire #INV-882*, *Emergency Diesel #INV-904*). The browser computes the file's SHA-256 with `crypto.subtle.digest`, and that exact hash is sent as `invoice_hash` in the live `request_payout_passkey` transaction. The file never leaves the browser.
+- **Try to Break CrewCard.** Five adversarial payouts, run one at a time or with **Run All 5 Attacks**: forged P-256 signature (Soroban host `secp256r1_verify` trap, `Error(Crypto, InvalidInput)`), replay of a spent nonce (`#17 InvalidNonce`), unapproved payee (`#10 PayeeNotApproved`), 250 XLM over the veto cap (`#11 ExceedsVetoCap`), and a payout while the policy is frozen (`#5 PolicyFrozen`, with real on-chain `set_frozen(true)` and `set_frozen(false)` transactions). Each card shows the observed error, whether the treasury changed, and where the refusal was evaluated. Works in Live Stellar Testnet mode and, as a labelled mirror, in Local Simulation.
+- **Independent journal verifier.** **Verify On-Chain Audit Hash** reads `get_journal_head` from Soroban, pulls the contract's journal events, and recomputes the SHA-256 chain in the browser with the exact `append_journal()` formula. A match shows **CHAIN VERIFIED — LOCAL SHA-256 MATCHES SOROBAN**.
+- **Finance audit pack.** **Export Accounting CSV** downloads `crewcard-reconciliation.csv` (ledger, contract, policy, payee, tier, status, amount in XLM, receipt label and SHA-256, tx hash, Stellar Expert URL). **Export Verifiable JSON Audit Pack** downloads `crewcard-audit-pack.json` with the verification result, transactions, anchored receipts and attack outcomes.
+
+Live Testnet runs at 1280×720 and 390×844 on 21 Dec 2026 blocked all 5 attacks and verified the journal head byte-for-byte (desktop session `CAV6YEVD…XIEFYA`, mobile session `CAJQWVJA…PGXHXXK`). Details and transaction hashes are in [`docs/TESTNET_EVIDENCE.md`](docs/TESTNET_EVIDENCE.md) section 6.
+
+| Receipt anchoring | Try to Break CrewCard | Finance Audit Pack |
+|---|---|---|
+| ![Receipt anchoring](docs/screenshots/desktop-receipts.png) | ![Adversarial challenge](docs/screenshots/desktop-attacks.png) | ![Audit pack](docs/screenshots/desktop-audit.png) |
+
 ---
 
 ## Architecture
@@ -137,7 +150,7 @@ sha256sum target/wasm32v1-none/release/crewcard.wasm
 # Web app (Live Stellar Testnet workspace + Local Simulation + live Testnet proof panel)
 cd web
 npm ci
-npm test                            # 12 web tests
+npm test                            # 24 web tests
 npm run build                       # outputs web/dist (base './')
 
 # Secret scan
