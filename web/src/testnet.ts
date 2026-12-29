@@ -1,4 +1,4 @@
-// Live Stellar Testnet Soroban RPC read client + verified Phase 1 evidence snapshot
+// Live Stellar Testnet Soroban RPC read client + verified canonical deployment evidence snapshot
 // from docs/TESTNET_EVIDENCE.md (zero faked transactions).
 
 export const TESTNET_RPC_URL = "https://soroban-testnet.stellar.org";

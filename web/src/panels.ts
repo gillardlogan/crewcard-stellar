@@ -1,4 +1,4 @@
-// Rendering for the Win-Upgrade panels: comparison strip, receipt/PO anchoring,
+// Rendering for the comparison strip, receipt/PO anchoring,
 // "Try to Break CrewCard" adversarial challenge, and the Finance audit pack.
 import { ATTACKS, RECEIPT_PRESETS, type AnchoredReceipt, type AttackId, type AttackResult, type ChainVerification } from "./audit.ts";
 

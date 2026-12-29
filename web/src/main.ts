@@ -103,7 +103,7 @@ const COPY_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" st
 const CHECK_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
 const LOGO_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>`;
 
-// ===================== Win-Upgrade: receipt anchoring, adversarial challenge, audit pack =====================
+// ===================== Receipt anchoring, adversarial challenge, audit pack =====================
 
 let anchored: AnchoredReceipt | null = null;
 let anchorNote = "";
@@ -805,7 +805,7 @@ function renderLiveSessionPanel(): string {
   return `<div class="mode-note mode-note-live" id="live-session-panel">
     <div class="live-session-grid">
       <div><span class="meta-label">Live Session Contract (Stellar Testnet)</span><br /><a class="tx-link mono" id="live-contract-link" href="${EXPLORER_CONTRACT_BASE}${ls.contractId}" target="_blank" rel="noopener noreferrer">${ls.contractId} ↗</a></div>
-      <div><span class="meta-label">Passkey on Policies</span><br /><span class="mono" id="live-passkey-pk">Browser P-256 Key (secp256r1) · ${ops?.hasPasskey ? shortHash(ops.passkeyPkHex) : "not configured"}</span></div>
+      <div><span class="meta-label">P-256 Key on Policies</span><br /><span class="mono" id="live-passkey-pk">Browser P-256 Key (secp256r1) · ${ops?.hasPasskey ? shortHash(ops.passkeyPkHex) : "not configured"}</span></div>
       <div><span class="meta-label">Session Setup Transactions</span><br />${ls.setupTxs
         .map(
           (t) =>
@@ -851,7 +851,7 @@ function render(): void {
 
     <main class="container">
       <section class="hero" id="rail">
-        <div class="hero-eyebrow">Protocol 30 · P-256 Passkey-Verified Contractor Payouts</div>
+        <div class="hero-eyebrow">Protocol 30 · P-256 (Passkey-Compatible) Contractor Payouts</div>
         <h1>B2B contractor payouts that don't wait on Finance—and can't drain the treasury.</h1>
         <p class="hero-sub">
           CrewCard replaces slow 3-of-5 multisigs and risky hot wallets with <strong>3-Tier Optimistic Spend Governance</strong> on Stellar Soroban. Built for <strong>human finance &amp; ops teams</strong> paying wallet-native B2B contractors, global agencies, and field cash-out anchors—not AI-agent guardrails and not retail card swipes.
@@ -864,7 +864,7 @@ function render(): void {
               <span class="tier-range">amount ≤ instant_cap</span>
             </div>
             <h3>Zero-wait routine payouts</h3>
-            <p>Ops or field lead signs with a P-256 passkey and SHA-256 invoice hash. Approved contractor settles immediately without waking Finance.</p>
+            <p>Ops or field lead signs with a P-256 (passkey-compatible) key and SHA-256 invoice hash, verified on-chain with secp256r1_verify. Approved contractor settles immediately without waking Finance.</p>
           </article>
 
           <article class="tier-card">

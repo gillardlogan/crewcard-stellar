@@ -629,7 +629,7 @@ export async function readLiveState(session: LiveSession, contractId = session.c
   };
 }
 
-/** Read-only live state of the canonical Phase 1 deployment (no session keys needed). */
+/** Read-only live state of the canonical deployment (no session keys needed). */
 export async function readCanonicalSummary(): Promise<Record<string, unknown> | null> {
   try {
     const res = await fetch(TESTNET_RPC_URL, {
