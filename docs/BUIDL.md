@@ -1,6 +1,5 @@
 # DoraHacks BUIDL form copy — CrewCard
 
-
 ## Title
 CrewCard — 3-Tier Optimistic Spend Governance
 
@@ -11,22 +10,22 @@ B2B contractor payouts on Stellar that don't wait on Finance, and can't drain th
 Stellar Hacks: Full Orbit
 
 ## Problem
-Crypto-native companies, DAOs and field teams that pay wallet-native contractors and local cash-out anchors face a bad choice. A multisig on every payout is slow, because routine invoices wait for signers across time zones. A hot wallet for routine payouts is fast but risky: wallet and private-key compromises caused $981.8M of losses across 142 incidents in 2026 (CertiK Hack3D 2026). Plain spending-limit vaults cap the damage, but every payment they allow is final the moment it is made. B2B stablecoin payments are already large, at $36B+ annualized (Artemis, 2025).
+Crypto-native companies, DAOs and field teams that pay wallet-native contractors and local cash-out anchors face a bad choice. A multisig on every payout is slow, because routine invoices wait for signers across time zones. A hot wallet for routine payouts is fast but risky: wallet and private-key compromises caused $981.8M of losses across 142 incidents in 2026 ([CertiK Hack3D: 2026 Report](https://www.certik.com/certik-report/hack3d/certik-hack3d-2026-report)). Plain spending-limit vaults cap the damage, but every payment they allow is final the moment it is made. B2B stablecoin payments are already large, annualizing at $36B ([Artemis, Castle Island & Dragonfly, May 2025](https://castleisland.vc/wp-content/uploads/2025/06/artemis-stablecoin-payments-from-the-ground-up-2025.pdf)).
 
 CrewCard deliberately does **not** target SaaS or retail card spending. Only 4–12% of top merchants accept stablecoins directly, and Visa-backed stablecoin cards already cover that use.
 
 ## Solution
-CrewCard is a Soroban treasury contract with three tiers:
-1. **Tier 1 · Instant:** payouts up to the instant cap, signed by a delegated key or a secp256r1 passkey and bound to a SHA-256 invoice hash, settle immediately.
+CrewCard is a Soroban treasury contract with three tiers, using P-256 (passkey-compatible) signatures verified on-chain with `secp256r1_verify`:
+1. **Tier 1 · Instant:** payouts up to the instant cap, signed by a delegated key or a P-256 (passkey-compatible) key and bound to a SHA-256 invoice hash, settle immediately.
 2. **Tier 2 · Optimistic Veto Window:** payouts between the instant cap and the hard cap are escrowed on-chain for a short countdown. They become claimable if Finance stays silent, and Finance can cancel them with one tap before any funds leave.
 3. **Tier 3 · Hard Block:** unapproved payees, amounts over the hard cap, exhausted period budgets, and frozen or revoked policies are rejected atomically with typed errors.
 
 Every request, veto and claim is appended to a SHA-256 disbursement journal chain.
 
-## What judges can try in the live demo (Win-Upgrade Pass 1)
+## What judges can try in the live demo
 - **Anchor a receipt:** drop a file or pick *Concrete Delivery #PO-4418*; its browser-computed SHA-256 becomes the on-chain `invoice_hash` (sample hash `73104e64…5eed72ff`, seen in Tier 1 tx [`5bfc108d…3c192f`](https://stellar.expert/explorer/testnet/tx/5bfc108da3b1f61e3f9012ac76ef689fee9af0db8f1b0d229e50a452539c192f)).
 - **Try to Break CrewCard:** five attacks against the live session contract, all refused with 0 XLM leaving the treasury: forged P-256 signature (`secp256r1_verify` host trap), replayed nonce (`#17 InvalidNonce`), unapproved payee (`#10`), over veto cap (`#11`), frozen policy (`#5`, with on-chain freeze [`c6739de8…05647a`](https://stellar.expert/explorer/testnet/tx/c6739de8ab5565b82a2786f025b364f78c02714e67f9e26469d85ea9b205647a) and unfreeze [`fef37dc6…ab558e`](https://stellar.expert/explorer/testnet/tx/fef37dc647cc00e07d5f676b53252e7d42075793640189db99a83d9c11ab558e)). The attack refusals are evaluated by live Soroban RPC simulation and are labelled that way in the UI.
-- **Verify the audit chain:** the browser recomputes the SHA-256 journal chain from contract events and matched Soroban's `journal_head` byte-for-byte (`531c8ab7…7df0d554`, journal #5).
+- **Verify the audit chain:** the browser recomputes the SHA-256 journal chain from contract events and matches Soroban's `journal_head` byte-for-byte (verified live in the demo video: `437b5b40…de5c7635`, journal #5).
 - **Export the Finance audit pack:** `crewcard-reconciliation.csv` (reconciliation CSV) and `crewcard-audit-pack.json`.
 
 ## How CrewCard differs
@@ -38,7 +37,7 @@ Every request, veto and claim is appended to a SHA-256 disbursement journal chai
 | Audit | Signer records | Varies | Receipt SHA-256 anchored on-chain, independently recomputed journal chain, CSV / JSON audit pack |
 
 ## Why Stellar Protocol 30
-- Protocol 30 Soroban provides host-level `secp256r1_verify`, so passkey (P-256/WebAuthn) signatures can be verified on-chain.
+- Protocol 30 Soroban provides host-level `secp256r1_verify`, so P-256 (passkey-compatible) signatures can be verified on-chain.
 - Stellar Asset Contract transfers settle in seconds for a fraction of a cent, which suits frequent cross-border contractor payouts.
 - Low, predictable fees make a short veto window practical.
 
@@ -56,10 +55,10 @@ Every request, veto and claim is appended to a SHA-256 disbursement journal chai
 ## Links
 - **GitHub repo:** https://github.com/gillardlogan/crewcard-stellar
 - **Live demo:** https://gillardlogan.github.io/crewcard-stellar/
-- **Demo video:** https://github.com/gillardlogan/crewcard-stellar/blob/main/docs/crewcard-demo.mp4 (`83.60s`, `1280×720`, `5,186,394 bytes` / `5.19 MB`, narrated, re-cut for Win-Upgrade Pass 3 to show receipt SHA-256 anchoring, the 5-attack judge challenge and the journal hash-chain verifier — preview GIF `docs/crewcard-demo.gif` (`640×360`, `4 fps`, `2,195,459 bytes` / `2.20 MB`), timestamped transcript `docs/VIDEO_TRANSCRIPT.md`)
+- **Demo video:** https://github.com/gillardlogan/crewcard-stellar/blob/main/docs/crewcard-demo.mp4 (`100.90s`, `1280×720`, `4,857,408 bytes` / `4.86 MB`, narrated, showing receipt SHA-256 anchoring, Tier 1 instant settlement, Tier 2 veto and countdown-to-claim, Tier 3 RPC refusal, the 5-attack judge challenge, and the journal hash-chain verifier — preview GIF `docs/crewcard-demo.gif` (`640×360`, `4 fps`, `1,367,435 bytes` / `1.37 MB`), timestamped transcript `docs/VIDEO_TRANSCRIPT.md`)
 - **Cover image:** `docs/img/cover.png` (1280×640)
 
 ## Disclosure
 - **Testnet only:** unaudited hackathon prototype on Stellar Testnet. No mainnet claims.
-- **Passkeys (verified live on-chain):** the web app's **Live Stellar Testnet** mode deploys a fresh CrewCard instance from the browser with a real browser P-256 (secp256r1) key on both policies and submits real `request_payout_passkey` transactions verified on-chain by `secp256r1_verify` — e.g. Tier 1 40 XLM [`189e7fa7…8bee3b`](https://stellar.expert/explorer/testnet/tx/189e7fa7f58a43e1f481fd585d3f02d016b07e8d04d25bbbb4938cb19b8bee3b) on session contract `CCXWUQWNY5U6XNVIS2PVLLGGBJHMHUY6SALSHG77UKM6T7NGUEYAXVMN` (desktop run), and [`4be2851b…a21643`](https://stellar.expert/explorer/testnet/tx/4be2851ba55cb6d8f85f04008e767238ae78dd391e7ba69ba5bc201286a21643) (mobile run). The Phase 1 canonical deployment was exercised with delegated Ed25519 keys. Browser P-256 keys, not OS WebAuthn prompts.
+- **On-chain P-256 signatures:** the web app's **Live Stellar Testnet** mode deploys a fresh CrewCard instance from the browser with a real browser P-256 (`secp256r1`) key on both policies and submits real `request_payout_passkey` transactions verified on-chain by `secp256r1_verify` — e.g. Tier 1 40 XLM [`189e7fa7…8bee3b`](https://stellar.expert/explorer/testnet/tx/189e7fa7f58a43e1f481fd585d3f02d016b07e8d04d25bbbb4938cb19b8bee3b) on session contract `CCXWUQWNY5U6XNVIS2PVLLGGBJHMHUY6SALSHG77UKM6T7NGUEYAXVMN` (desktop run), and [`4be2851b…a21643`](https://stellar.expert/explorer/testnet/tx/4be2851ba55cb6d8f85f04008e767238ae78dd391e7ba69ba5bc201286a21643) (mobile run). The canonical deployment was exercised with delegated Ed25519 keys. This uses browser P-256 (passkey-compatible) keys, not OS biometric WebAuthn prompts or a `__check_auth` custom account.
 - **AI assistance:** built with the help of an AI coding assistant (Grok Bot), directed and reviewed by Logan Gillard.

@@ -1,4 +1,4 @@
-# CrewCard — Stellar Testnet On-Chain Evidence (Phase 1)
+# CrewCard — Stellar Testnet On-Chain Evidence
 
 **Date:** 18 December 2026 (NZDT)  
 **Network:** Stellar Testnet (Protocol 30 / `soroban-sdk 30.0.0`, `stellar-cli 30.0.1`, `rustc 1.100.1`)  
@@ -65,7 +65,7 @@
 
 ---
 
-## 5. Live Browser-to-Testnet `secp256r1` Passkey Proofs (Fix Pass A · 20 Dec 2026, NZDT)
+## 5. Live Browser-to-Testnet `secp256r1` Proofs (20 Dec 2026, NZDT)
 
 Produced by a headless Playwright run of the built web app (`web/dist`) in **Live Stellar Testnet** mode against real Stellar Testnet RPC (`https://soroban-testnet.stellar.org`). Each session generated ephemeral Ed25519 accounts (Friendbot-funded) and a real browser Web Crypto P-256 key in memory; no keys are committed. The browser computed the domain-separated payload hash (cross-checked against the contract's `preview_passkey_payload_hash`), signed it with low-S normalization, and submitted `request_payout_passkey`. All hashes below were re-checked on Horizon Testnet as `successful: true`; decoding the Tier 1 envelope shows the invoked function is `request_payout_passkey`.
 
@@ -110,7 +110,7 @@ Both runs: 0 console errors, 0 page errors, 0 horizontal overflow.
 **Honest scope:** these are real browser-generated P-256 keys (Web Crypto), labelled `Browser P-256 Key (secp256r1)` in the UI. They are not OS/platform WebAuthn authenticator prompts; the WebAuthn assertion path remains covered by the Rust test `test_tier1_passkey_webauthn_full_assertion`.
 
 
-## 6. Win-Upgrade Pass 1 — Receipt Anchoring, Adversarial Challenge, Journal Verifier (21 Dec 2026, NZDT)
+## 6. Receipt Anchoring, Adversarial Challenge, and Journal Verifier (21 Dec 2026, NZDT)
 
 Produced by headless Playwright runs of the built web app (web/dist) in **Live Stellar Testnet** mode at 1280×720 and 390×844, around 09:19–09:23 NZDT. Each run: launch live session → anchor the sample receipt *Concrete Delivery #PO-4418* → Tier 1 payout with that receipt hash → Tier 2 queue → veto → Tier 2 queue → auto-claim → **Run All 5 Attacks** → **Verify On-Chain Audit Hash** → export CSV and JSON.
 
