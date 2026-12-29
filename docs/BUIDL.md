@@ -1,6 +1,5 @@
 # DoraHacks BUIDL form copy — CrewCard
 
-> Draft for Logan's review. Nothing has been submitted. Repo and demo links are placeholders until Logan approves publishing to GitHub.
 
 ## Title
 CrewCard — 3-Tier Optimistic Spend Governance
@@ -57,7 +56,7 @@ Every request, veto and claim is appended to a SHA-256 disbursement journal chai
 ## Links
 - **GitHub repo:** https://github.com/gillardlogan/crewcard-stellar
 - **Live demo:** https://gillardlogan.github.io/crewcard-stellar/
-- **Demo video:** https://github.com/gillardlogan/crewcard-stellar/blob/main/docs/crewcard-demo.mp4 (`83.60s`, `1280×720`, `5,186,394 bytes` / `5.19 MB`, narrated, re-cut for Win-Upgrade Pass 3 to show receipt SHA-256 anchoring, the 5-attack judge challenge and the journal hash-chain verifier — preview GIF `docs/crewcard-demo.gif` (`640×360`, `4 fps`, `2,195,459 bytes` / `2.20 MB`), timestamped transcript `docs/VIDEO_TRANSCRIPT.md`; public URL pending Logan's publish approval)
+- **Demo video:** https://github.com/gillardlogan/crewcard-stellar/blob/main/docs/crewcard-demo.mp4 (`83.60s`, `1280×720`, `5,186,394 bytes` / `5.19 MB`, narrated, re-cut for Win-Upgrade Pass 3 to show receipt SHA-256 anchoring, the 5-attack judge challenge and the journal hash-chain verifier — preview GIF `docs/crewcard-demo.gif` (`640×360`, `4 fps`, `2,195,459 bytes` / `2.20 MB`), timestamped transcript `docs/VIDEO_TRANSCRIPT.md`)
 - **Cover image:** `docs/img/cover.png` (1280×640)
 
 ## Disclosure
