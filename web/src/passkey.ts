@@ -34,7 +34,7 @@ export async function enrollBrowserPasskey(): Promise<{ enrolled: boolean; messa
   if (!isWebAuthnAvailable()) {
     return {
       enrolled: false,
-      message: "WebAuthn unavailable in this browser — using real Web Crypto ECDSA P-256 session key.",
+      message: "Using browser P-256 key (passkey-compatible) via Web Crypto ECDSA.",
     };
   }
   try {
@@ -59,17 +59,17 @@ export async function enrollBrowserPasskey(): Promise<{ enrolled: boolean; messa
     })) as PublicKeyCredential | null;
 
     if (!cred) {
-      return { enrolled: false, message: "Passkey prompt dismissed — session P-256 key stays active." };
+      return { enrolled: false, message: "P-256 key request not completed — browser P-256 key (passkey-compatible) stays active." };
     }
     enrolledCredentialId = new Uint8Array(cred.rawId);
     return {
       enrolled: true,
-      message: `Browser WebAuthn P-256 passkey enrolled (id ${toHex(enrolledCredentialId).slice(0, 12)}…).`,
+      message: `Browser P-256 key (passkey-compatible) ready (id ${toHex(enrolledCredentialId).slice(0, 12)}…).`,
     };
   } catch {
     return {
       enrolled: false,
-      message: "No hardware authenticator responded — using Web Crypto ECDSA P-256 session key.",
+      message: "Using browser P-256 key (passkey-compatible) via the Web Crypto ECDSA session key.",
     };
   }
 }
@@ -104,7 +104,7 @@ export async function signPayoutPayload(payloadText: string): Promise<PasskeySig
         const resp = assertion.response as AuthenticatorAssertionResponse;
         return {
           mode: "webauthn",
-          label: "WebAuthn Passkey (secp256r1)",
+          label: "Browser P-256 Key (passkey-compatible)",
           signatureHex: toHex(resp.signature),
         };
       }
@@ -121,7 +121,7 @@ export async function signPayoutPayload(payloadText: string): Promise<PasskeySig
   );
   return {
     mode: "session-p256",
-    label: "Passkey P-256 (Session Fallback)",
+    label: "Browser P-256 Key (passkey-compatible, session fallback)",
     signatureHex: toHex(sig),
   };
 }

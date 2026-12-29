@@ -3,7 +3,7 @@ name = "crewcard"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "CrewCard: company spending cards on Stellar Soroban smart accounts with passkey & delegated signer policies"
+description = "CrewCard: 3-tier optimistic spend governance for B2B contractor payouts on Stellar Soroban, with P-256 (passkey-compatible) signatures verified on-chain via secp256r1_verify"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

@@ -1001,7 +1001,7 @@ function render(): void {
                   ${isLive() ? "" : `<button type="button" data-auth="delegate" class="${form.authMode === "delegate" ? "active" : ""}">Delegate Signer</button>`}
                 </div>
                 <button type="button" class="btn btn-secondary" id="btn-enroll-pk">
-                  ${hasEnrolledWebAuthn() ? "WebAuthn Enrolled ✓" : "Enroll Browser Passkey"}
+                  ${hasEnrolledWebAuthn() ? "Browser P-256 Key (passkey-compatible) ✓" : "Use Browser P-256 Key (passkey-compatible)"}
                 </button>
               </div>
               ${passkeyNotice ? `<p class="kpi-sub" style="margin:-6px 0 12px;">${escapeHtml(passkeyNotice)}</p>` : ""}
