@@ -167,8 +167,8 @@ In both runs Tier 3 presets were refused by live Soroban RPC `simulateTransactio
 
 ![CrewCard demo preview](docs/crewcard-demo.gif)
 
-- **Full narrated video:** [`docs/crewcard-demo.mp4`](docs/crewcard-demo.mp4) (`1280×720`, `30 fps`, `101.00s`, `6.55 MB`, mastered to `−14.0 LUFS` / `−1.0 dBTP`) — real Stellar Testnet session showing PO-4418 receipt SHA-256 anchoring, Tier 1 instant settlement (with sped-up confirmation honestly labelled), Tier 2 1-tap Finance veto, Tier 2 6-ledger veto-window countdown to unlock and auto-claim, Tier 3 hard block via Soroban RPC simulation, the 5-attack challenge (`5 / 5 blocked`), and the browser SHA-256 journal verifier with reconciliation CSV / JSON export.
-- **Preview GIF:** [`docs/crewcard-demo.gif`](docs/crewcard-demo.gif) (`640×360`, `4 fps`, `5.51 MB`).
+- **Full narrated video:** [`docs/crewcard-demo.mp4`](docs/crewcard-demo.mp4) (`1280×720`, `30 fps`, `101.00s`, `3.97 MB`, mastered to `−14.0 LUFS` / `−1.0 dBTP`) — real Stellar Testnet session showing PO-4418 receipt SHA-256 anchoring, Tier 1 instant settlement (with sped-up confirmation honestly labelled), Tier 2 1-tap Finance veto, Tier 2 6-ledger veto-window countdown to unlock and auto-claim, Tier 3 hard block via Soroban RPC simulation, the 5-attack challenge (`5 / 5 blocked`), and the browser SHA-256 journal verifier with reconciliation CSV / JSON export.
+- **Preview GIF:** [`docs/crewcard-demo.gif`](docs/crewcard-demo.gif) (`640×360`, `4 fps`, `1.02 MB`).
 - **Timestamped transcript:** [`docs/VIDEO_TRANSCRIPT.md`](docs/VIDEO_TRANSCRIPT.md).
 
 ---

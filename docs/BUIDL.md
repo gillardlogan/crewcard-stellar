@@ -25,7 +25,7 @@ Every request, veto and claim is appended to a SHA-256 disbursement journal chai
 ## What judges can try in the live demo
 - **Anchor a receipt:** drop a file or pick *Concrete Delivery #PO-4418*; its browser-computed SHA-256 becomes the on-chain `invoice_hash` (sample hash `73104e64…5eed72ff`, seen in Tier 1 tx [`5bfc108d…9c192f`](https://stellar.expert/explorer/testnet/tx/5bfc108da3b1f61e3f9012ac76ef689fee9af0db8f1b0d229e50a452539c192f)).
 - **Try to Break CrewCard:** five attacks against the live session contract, all refused with 0 XLM leaving the treasury: forged P-256 signature (`secp256r1_verify` host trap), replayed nonce (`#17 InvalidNonce`), unapproved payee (`#10`), over veto cap (`#11`), frozen policy (`#5`, with on-chain freeze [`c6739de8…05647a`](https://stellar.expert/explorer/testnet/tx/c6739de8ab5565b82a2786f025b364f78c02714e67f9e26469d85ea9b205647a) and unfreeze [`fef37dc6…ab558e`](https://stellar.expert/explorer/testnet/tx/fef37dc647cc00e07d5f676b53252e7d42075793640189db99a83d9c11ab558e)). The attack refusals are evaluated by live Soroban RPC simulation and are labelled that way in the UI.
-- **Verify the audit chain:** the browser recomputes the SHA-256 journal chain from contract events and matches Soroban's `journal_head` byte-for-byte (verified live in the demo video: `3a1a4869…b67c8f`, journal #5).
+- **Verify the audit chain:** the browser recomputes the SHA-256 journal chain from contract events and matches Soroban's `journal_head` byte-for-byte (verified live in the demo video: `c3f87bb9…af442f`, journal #5).
 - **Export the Finance audit pack:** `crewcard-reconciliation.csv` (reconciliation CSV) and `crewcard-audit-pack.json`.
 
 ## How CrewCard differs
@@ -55,7 +55,7 @@ Every request, veto and claim is appended to a SHA-256 disbursement journal chai
 ## Links
 - **GitHub repo:** https://github.com/gillardlogan/crewcard-stellar
 - **Live demo:** https://gillardlogan.github.io/crewcard-stellar/
-- **Demo video:** https://github.com/gillardlogan/crewcard-stellar/blob/main/docs/crewcard-demo.mp4 (`101.00s`, `1280×720`, `6,552,494 bytes` / `6.55 MB`, narrated, showing receipt SHA-256 anchoring, Tier 1 instant settlement, Tier 2 veto and countdown-to-claim, Tier 3 RPC refusal, the 5-attack judge challenge, and the journal hash-chain verifier — preview GIF `docs/crewcard-demo.gif` (`640×360`, `4 fps`, `5,508,356 bytes` / `5.51 MB`), timestamped transcript `docs/VIDEO_TRANSCRIPT.md`)
+- **Demo video:** https://github.com/gillardlogan/crewcard-stellar/blob/main/docs/crewcard-demo.mp4 (`101.00s`, `1280×720`, `3,970,635 bytes` / `3.97 MB`, narrated, showing receipt SHA-256 anchoring, Tier 1 instant settlement, Tier 2 veto and countdown-to-claim, Tier 3 RPC refusal, the 5-attack judge challenge, and the journal hash-chain verifier — preview GIF `docs/crewcard-demo.gif` (`640×360`, `4 fps`, `1,023,436 bytes` / `1.02 MB`), timestamped transcript `docs/VIDEO_TRANSCRIPT.md`)
 - **Cover image:** `docs/img/cover.png` (1280×640)
 
 ## Disclosure
