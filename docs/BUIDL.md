@@ -55,7 +55,7 @@ Every request, veto and claim is appended to a SHA-256 disbursement journal chai
 ## Links
 - **GitHub repo:** https://github.com/gillardlogan/crewcard-stellar
 - **Live demo:** https://gillardlogan.github.io/crewcard-stellar/
-- **Demo video:** https://github.com/gillardlogan/crewcard-stellar/blob/main/docs/crewcard-demo.mp4 (`101.00s`, `1280×720`, `3,970,635 bytes` / `3.97 MB`, narrated, showing receipt SHA-256 anchoring, Tier 1 instant settlement, Tier 2 veto and countdown-to-claim, Tier 3 RPC refusal, the 5-attack judge challenge, and the journal hash-chain verifier — preview GIF `docs/crewcard-demo.gif` (`640×360`, `4 fps`, `1,023,436 bytes` / `1.02 MB`), timestamped transcript `docs/VIDEO_TRANSCRIPT.md`)
+- **Demo video:** https://github.com/gillardlogan/crewcard-stellar/blob/main/docs/crewcard-demo.mp4 (`101.00s`, `1280×720`, `3,974,521 bytes` / `3.97 MB`, narrated, showing receipt SHA-256 anchoring, Tier 1 instant settlement, Tier 2 veto and countdown-to-claim, Tier 3 RPC refusal, the 5-attack judge challenge, and the journal hash-chain verifier — preview GIF `docs/crewcard-demo.gif` (`640×360`, `4 fps`, `1,086,434 bytes` / `1.09 MB`), timestamped transcript `docs/VIDEO_TRANSCRIPT.md`)
 - **Cover image:** `docs/img/cover.png` (1280×640)
 
 ## Disclosure

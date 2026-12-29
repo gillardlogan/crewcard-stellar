@@ -1,7 +1,7 @@
 # CrewCard — Demo Video Transcript
 
-- **Video:** [`docs/crewcard-demo.mp4`](./crewcard-demo.mp4) (`1280×720`, `30 fps`, H.264 + AAC `48 kHz` stereo, `101.00s`, `3,970,635 bytes` / `3.97 MB`, mastered to `−14.0 LUFS` / `−1.0 dBTP`)
-- **Preview GIF:** [`docs/crewcard-demo.gif`](./crewcard-demo.gif) (`640×360`, `4 fps`, `101.00s` looping preview of the demo video, `1,023,436 bytes` / `1.02 MB`)
+- **Video:** [`docs/crewcard-demo.mp4`](./crewcard-demo.mp4) (`1280×720`, `30 fps`, H.264 + AAC `48 kHz` stereo, `101.00s`, `3,974,521 bytes` / `3.97 MB`, mastered to `−14.0 LUFS` / `−1.0 dBTP`)
+- **Preview GIF:** [`docs/crewcard-demo.gif`](./crewcard-demo.gif) (`640×360`, `4 fps`, `101.00s` looping preview of the demo video, `1,086,434 bytes` / `1.09 MB`)
 - **Narration:** ElevenLabs (`George`, `eleven_multilingual_v2`, 9 scene-synced beats, 1,277 characters, natural tempo).
 - **Picture layout:** UI footage is captured at `1280×644` and composited above an opaque dark-slate caption bar (`y=644..719`). Burned-in captions are single-line inside `y=668..696` (≥24 px clearance from the top of the caption bar), present on every beat with no empty caption bands.
 - **AI Assistance Disclosure:** Voiceover narration was generated with ElevenLabs TTS. All UI frames are real browser captures of the CrewCard web app in **Live Stellar Testnet** mode against fresh live session contract `CBVFFR5YBE5KNTII2NFCIKLED4CH2W2AFK2PC6XRDNDILLGGFDAPHQ6W`. Payouts are signed with a browser P-256 (passkey-compatible) key and verified on-chain by Soroban's `secp256r1_verify` host function (no OS biometric WebAuthn prompt or `__check_auth` custom account is claimed). The Tier 3 hard-block preset and the five adversarial attacks are evaluated by live Soroban RPC `simulateTransaction` and are labelled that way in the UI and narration; the frozen-card attack executes real on-chain `set_frozen(true)` and `set_frozen(false)` transactions. Sped-up Testnet waits are labelled on screen.
