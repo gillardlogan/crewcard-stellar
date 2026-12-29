@@ -183,22 +183,27 @@ Both runs downloaded crewcard-reconciliation.csv (5 journal rows with ledger, co
 Both runs: 0 console errors, 0 page errors, 0 horizontal overflow, 0 visible stroops strings.
 
 
-## 7. Browser Session Shown in `docs/screenshots/desktop-testnet.png` (21 Dec 2026, NZDT)
+## 7. Browser Session Shown in `docs/screenshots/desktop-testnet.png` (29 Dec 2026, NZDT)
 
-The README screenshot `docs/screenshots/desktop-testnet.png` (Live Stellar Testnet proof panel) shows an active browser session contract `CCF6LM…YRW6C` with Held 460 XLM, Reserved 0 XLM, Disbursed 40 XLM, Journal #3. Its full contract ID, recovered by deriving each contract created on Testnet around that time from its deploy transaction's source account and salt and matching the visible prefix and suffix, and confirmed on stellar.expert, is [`CCF6LML3A5KBIBPXEL7UOHORZW43IRZUB2TOEKLHETHY4GDDBIIYRW6C`](https://stellar.expert/explorer/testnet/contract/CCF6LML3A5KBIBPXEL7UOHORZW43IRZUB2TOEKLHETHY4GDDBIIYRW6C). stellar.expert reports it was created from WASM `a26d3760442ab82e6d7a4e7fb0f44e026643f45fcd2572626b925e8cd08a3964`, the same WASM as the canonical deployment.
+The README screenshot `docs/screenshots/desktop-testnet.png` is the Live Stellar Testnet proof panel from the 29 Dec 2026 re-cut recording of the built web app (`web/dist`), captured at 1280×720 after the session finished. It shows active browser session contract [`CAPANZBPULAMQB5IWJPFRGXCLJS7QKEFC7Z5VSY4AMAXIROLWNBRSB4Z`](https://stellar.expert/explorer/testnet/contract/CAPANZBPULAMQB5IWJPFRGXCLJS7QKEFC7Z5VSY4AMAXIROLWNBRSB4Z) (`CAPANZ…RSB4Z` in the panel) with Held 340 XLM, Reserved 0 XLM, Disbursed 160 XLM, Journal #5. The panel ledger badge reads Ledger #6,501,811 (Protocol 30). The canonical contract line reads Held 340 XLM, Reserved 0 XLM, Disbursed 160 XLM, Journal #5, head `0dddcaf696…36a4f0`.
 
-Session admin / creator account: `GD4PNVY4TRLHJEAKDK2FQOGTEQT5UXI5RO5VUTEBC7J2AS5Y3BWO46BB`. All transactions below were read from Horizon Testnet (`successful: true`) and their invoked functions decoded from the transaction envelopes. Times are 21 Dec 2026, 09:05 NZDT.
+Session admin account: `GAB265TT6TPHNK7WEP2AOASS5B2Z6OPC44DKPBBUK6BT2UCO5ZQHDUSI`. All transactions below were read from Horizon Testnet (`successful: true`). Times are 29 Dec 2026, 21:25–21:28 NZDT.
 
 | Step | Call | Ledger | Tx |
 |---|---|---|---|
-| 1 | Create session account | 6354694 | [`cc696555…bf4f92`](https://stellar.expert/explorer/testnet/tx/cc6965558aae431b07e9999890e3ccde2220b5e9b28c1d13051375c148bf4f92) |
-| 2 | Deploy fresh CrewCard instance (WASM `a26d3760…8a3964`) | 6354697 | [`3e83bd3c…cad4c9`](https://stellar.expert/explorer/testnet/tx/3e83bd3cfdae029f93786f16ebf1ddfb179b46c3ef9ed2014a08537aa2cad4c9) |
-| 3 | `init` | 6354698 | [`b3c0120f…474696`](https://stellar.expert/explorer/testnet/tx/b3c0120fc9650e83bd7e17f46e8966205edf5dcac08f43bb8fdb63ccdc474696) |
-| 4 | `deposit_treasury` 500 XLM | 6354699 | [`a81b259f…67c5e8`](https://stellar.expert/explorer/testnet/tx/a81b259f4ac048aa9f80cfa70cf9001daea3b8540c1894ed4221f3c16e67c5e8) |
-| 5 | `issue_policy` ops_b2b (P-256 key) | 6354701 | [`95e93517…a96851`](https://stellar.expert/explorer/testnet/tx/95e93517b29fb989aca63513c8b4c95d9e324357bc022e2d9a0b10ff92a96851) |
-| 6 | `issue_policy` field_ops (P-256 key) | 6354702 | [`ac84595d…dc9472`](https://stellar.expert/explorer/testnet/tx/ac84595d8fdb9c3cc6d3f365c3d009af8e1f66bdd8876168ed670237a9dc9472) |
-| 7 | `request_payout_passkey` ops_b2b 40 XLM (secp256r1) | 6354703 | [`f05951ab…6032ce`](https://stellar.expert/explorer/testnet/tx/f05951ab72c6031f2298c37cf01b74f889b9623692628655ab56374a076032ce) |
-| 8 | `request_payout_passkey` field_ops 90 XLM → queued #1 | 6354704 | [`b4584b76…a3e876`](https://stellar.expert/explorer/testnet/tx/b4584b766360c1ae51380c6f4f6891d69d76eb8c5719860ce5f419342da3e876) |
-| 9 | `veto_payout` #1 (0 XLM left treasury) | 6354705 | [`3f3f1297…97a66a`](https://stellar.expert/explorer/testnet/tx/3f3f1297dab7e5c693c5f5652a1cc9b8892462ec35560ec7b08143b33597a66a) |
+| 1 | Deploy fresh CrewCard instance (WASM `a26d3760…8a3964`) | 6501816 | [`beb603b7…c0716`](https://stellar.expert/explorer/testnet/tx/beb603b77e65a9222d33cd644490fd6f7ed6f82a5569d0a6805057caf19c0716) |
+| 2 | `init` | 6501817 | [`af425b79…0770f`](https://stellar.expert/explorer/testnet/tx/af425b790493d2c427eb5310938119f739487e248d92c04a32fc58ebb900770f) |
+| 3 | `deposit_treasury` 500 XLM | 6501818 | [`8d141553…753e59`](https://stellar.expert/explorer/testnet/tx/8d1415530a0b956feaafbf39dbd2a83d252e3d8b73afe4d388ff2a29c4753e59) |
+| 4 | `issue_policy` ops_b2b (P-256 key) | 6501819 | [`54f9b001…a91742`](https://stellar.expert/explorer/testnet/tx/54f9b0018191c0271b2c802f8da1f89b936ea8e49a1ade7e4c4edda520a91742) |
+| 5 | `issue_policy` field_ops (P-256 key) | 6501820 | [`de05601e…de51da`](https://stellar.expert/explorer/testnet/tx/de05601ee16e8e445e85f364324aaed0dafd10abec0ff0cafb56630fbbde51da) |
+| 6 | Tier 1 · `request_payout_passkey` 40 XLM (secp256r1), receipt Concrete Delivery #PO-4418 | 6501824 | [`b6d42319…e9664e`](https://stellar.expert/explorer/testnet/tx/b6d42319b04dab53653850b0f34581910548a6f76f825b2a4259736287e9664e) |
+| 7 | Tier 2 · `request_payout_passkey` 90 XLM → queued #1 | 6501826 | [`982652ce…489811`](https://stellar.expert/explorer/testnet/tx/982652ce86900e60c67d1b7c2c3137ed2deb7538f5cec24f9911af1db8489811) |
+| 8 | Tier 2 · `veto_payout` #1 (0 XLM left treasury) | 6501828 | [`4de53032…b2e91e`](https://stellar.expert/explorer/testnet/tx/4de53032430a949fcac4950e668a2d5789c16fb80eef22398fc40e941bb2e91e) |
+| 9 | Tier 2 · `request_payout_passkey` 120 XLM → queued #2 | 6501830 | [`a6a3239c…9d28ae`](https://stellar.expert/explorer/testnet/tx/a6a3239cce0c1ae16b2244ab76d6c12f7a1d4e5f57ef39508548fad3fd9d28ae) |
+| 10 | Tier 2 · `claim_payout` #2 | 6501839 | [`3dffbbb2…b402b0`](https://stellar.expert/explorer/testnet/tx/3dffbbb28819625138035f0467725db2c3d72d213ee5e78a47b9cccf33b402b0) |
+| 11 | `set_frozen(true)` ops_b2b (attack 5) | 6501847 | [`2c6e52ab…654babc`](https://stellar.expert/explorer/testnet/tx/2c6e52abbab4c42164c8f4dcd60018a4243b6b38c70182b93e837c460654babc) |
+| 12 | `set_frozen(false)` ops_b2b | 6501848 | [`291a9d47…ad434c`](https://stellar.expert/explorer/testnet/tx/291a9d473c084cfc3f517269b4f491b33010d7c229e315ec93b7f497b2ad434c) |
 
-Current live state (Soroban RPC `simulateTransaction` of `get_treasury_summary`, read-only): held 460 XLM, reserved 0 XLM, disbursed 40 XLM, journal #3, head `6761ac839cb7a107796933ced6fec4ba36b886aa88ab46a8efe233c244c90346`. This matches the balances and journal sequence shown in the screenshot.
+The five adversarial attacks were blocked by live Soroban RPC simulation on this session contract: forged signature `HostError: Error(Crypto, InvalidInput)`; replay `HostError: Error(Contract, #17) · InvalidNonce`; unapproved payee `HostError: Error(Contract, #10) · PayeeNotApproved`; 250 XLM over the 200 XLM veto cap `HostError: Error(Contract, #11) · ExceedsVetoCap`; frozen policy `HostError: Error(Contract, #5) · PolicyFrozen`. The browser journal verifier recomputed all 5 entries and matched the on-chain head.
+
+Current live state (Soroban RPC `simulateTransaction` of `get_treasury_summary` and `get_journal_head`, read-only, 29 Dec 2026 NZDT): held 340 XLM, reserved 0 XLM, disbursed 160 XLM, journal #5, head `034c26127310cee73c9d432a7678bf35c344433454bee66bcb6ab08ea7e8e1f8`. This matches the balances and journal sequence shown for the active session in the screenshot.
