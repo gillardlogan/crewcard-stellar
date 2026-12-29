@@ -8,7 +8,7 @@
 
 - **Full narrated video (`1280×720`, `83.60s`, `5.19 MB`):** [`docs/crewcard-demo.mp4`](docs/crewcard-demo.mp4) — live Stellar Testnet: receipt SHA-256 anchoring, Tier 1 instant, Tier 2 veto and auto-claim, the Try to Break CrewCard 5-attack challenge, and the journal hash-chain verifier with audit-pack export. Preview GIF: `640×360`, `2.20 MB`.
 - **Timestamped transcript:** [`docs/VIDEO_TRANSCRIPT.md`](docs/VIDEO_TRANSCRIPT.md)
-- **Public repo & GitHub Pages demo:** `[PENDING — awaiting Logan's approval to publish]`
+- **Public repo & GitHub Pages demo:** https://github.com/gillardlogan/crewcard-stellar · https://gillardlogan.github.io/crewcard-stellar/
 
 **B2B contractor payouts that don't wait on Finance — and can't drain the treasury.**
 
